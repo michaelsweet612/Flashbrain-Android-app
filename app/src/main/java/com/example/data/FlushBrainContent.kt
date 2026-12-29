@@ -2,9 +2,39 @@ package com.example.data
 
 enum class WisdomCategory(val label: String) {
     ALL("All"),
+    SAVED("Saved"),
     BRAIN_MELTER("Brain Melters"),
     REAL_FACT("Real Facts"),
     BAD_RIDDLE("Bad Riddles"),
+}
+
+enum class ReminderFrequency(
+    val id: String,
+    val label: String,
+    val detail: String,
+) {
+    EVERY_2_HOURS("2h", "Every 2h", "Frequent giggle check-ins"),
+    EVERY_4_HOURS("4h", "Every 4h", "Balanced throne reminders"),
+    DAILY_MORNING("morning", "9:00 AM", "Daily morning throne briefing"),
+    DAILY_EVENING("evening", "8:00 PM", "Evening brain-drain unwind");
+
+    companion object {
+        fun fromId(id: String?): ReminderFrequency {
+            return entries.firstOrNull { it.id == id } ?: EVERY_4_HOURS
+        }
+    }
+}
+
+data class LevelProgress(
+    val level: Int,
+    val title: String,
+    val perk: String,
+    val totalXp: Int,
+    val xpIntoLevel: Int,
+    val xpRequiredForNext: Int,
+) {
+    val progressFraction: Float
+        get() = if (xpRequiredForNext <= 0) 1f else (xpIntoLevel.toFloat() / xpRequiredForNext.toFloat()).coerceIn(0f, 1f)
 }
 
 data class ToiletWisdom(
@@ -20,24 +50,35 @@ enum class QuizPack(
     val title: String,
     val tagline: String,
     val badge: String,
+    val xpRewardLabel: String,
 ) {
     TRICK_QUESTIONS(
         id = "trick",
         title = "Trick Brain Teasers",
         tagline = "Questions engineered to make smart people doubt basic math.",
         badge = "6 TRAPS",
+        xpRewardLabel = "+190 XP MAX",
     ),
     BATHROOM_SCIENCE(
         id = "science",
         title = "Porcelain Science",
         tagline = "Weirdly real toilet patents, acoustics, and throne trivia.",
         badge = "6 FACTS",
+        xpRewardLabel = "+190 XP MAX",
     ),
     PURE_NONSENSE(
         id = "nonsense",
         title = "Certified Silliness",
         tagline = "Zero logic, maximum goofy bathroom philosophy.",
         badge = "6 CHAOS",
+        xpRewardLabel = "+190 XP MAX",
+    ),
+    MIDNIGHT_MADNESS(
+        id = "midnight",
+        title = "Midnight Madness",
+        tagline = "3 AM shower thoughts turned into absurd multiple-choice chaos.",
+        badge = "6 NEW",
+        xpRewardLabel = "+190 XP MAX",
     ),
 }
 
@@ -57,6 +98,68 @@ data class StupidityRank(
 )
 
 object FlushBrainContent {
+
+    private data class LevelTier(
+        val level: Int,
+        val minXp: Int,
+        val title: String,
+        val perk: String,
+    )
+
+    private val levelTiers = listOf(
+        LevelTier(1, 0, "Porcelain Rookie", "Freshly seated & mildly confused"),
+        LevelTier(2, 80, "Tile Grout Counter", "Master of counting bathroom floor squares"),
+        LevelTier(3, 190, "Shampoo Scholar", "Fluent in Sodium Laureth Sulfate"),
+        LevelTier(4, 330, "Bubble Cadet", "Certified rubber duck strategist"),
+        LevelTier(5, 500, "Loo Philosopher", "Deep thinker of questionable ideas"),
+        LevelTier(6, 710, "Vortex Captain", "Commander of the royal swirl"),
+        LevelTier(7, 960, "Golden Plunger Knight", "Defender of all clogged realms"),
+        LevelTier(8, 1250, "Duke of Flush", "Royalty of ceramic acoustics"),
+        LevelTier(9, 1600, "Grand Commode Wizard", "Bend water & bad jokes to your will"),
+        LevelTier(10, 2000, "Eternal Throne Legend", "Peak FlushBrain enlightenment achieved"),
+    )
+
+    fun levelProgressForXp(totalXp: Int): LevelProgress {
+        val safeXp = totalXp.coerceAtLeast(0)
+        val topTier = levelTiers.last()
+        if (safeXp >= topTier.minXp) {
+            val extraXp = safeXp - topTier.minXp
+            val step = 450
+            val extraLevels = extraXp / step
+            val intoLevel = extraXp % step
+            val computedLevel = topTier.level + extraLevels
+            return LevelProgress(
+                level = computedLevel,
+                title = if (extraLevels == 0) topTier.title else "Mythic Throne Legend +$extraLevels",
+                perk = topTier.perk,
+                totalXp = safeXp,
+                xpIntoLevel = intoLevel,
+                xpRequiredForNext = step,
+            )
+        }
+
+        val currentIdx = levelTiers.indexOfLast { safeXp >= it.minXp }.coerceAtLeast(0)
+        val current = levelTiers[currentIdx]
+        val next = levelTiers[currentIdx + 1]
+        return LevelProgress(
+            level = current.level,
+            title = current.title,
+            perk = current.perk,
+            totalXp = safeXp,
+            xpIntoLevel = safeXp - current.minXp,
+            xpRequiredForNext = next.minXp - current.minXp,
+        )
+    }
+
+    val reminderPrompts = listOf(
+        "Your Royal Throne Misses You!" to "Drop in for a fresh absurd thought, blast a sound effect, and earn +15 XP!",
+        "Daily Brain-Drain Check-In" to "Ready to test your Toilet IQ? A 2-minute quiz pack is waiting for you.",
+        "FlushBrain Reminder" to "Don't forget to level up your Throne Rank today — pull the handle for quick XP!",
+        "Emergency SoundFX Standby" to "Rubber ducky & turbo plunger are charged up and ready to echo.",
+        "Numb Legs Prevention Patrol" to "Start the Throne Timer next visit so your feet don't turn into TV static!",
+    )
+
+    fun randomReminderCopy(): Pair<String, String> = reminderPrompts.random()
 
     val stupidityRanks = listOf(
         StupidityRank(0, "Mildly Hydrated Thinker", "Your brain cells are still holding on."),
@@ -154,6 +257,18 @@ object FlushBrainContent {
             prompt = "Every toilet paper roll is basically a very slow countdown timer to an awkward shout across the hallway.",
             stupidityScore = 95,
         ),
+        ToiletWisdom(
+            id = "bm_11",
+            category = WisdomCategory.BRAIN_MELTER,
+            prompt = "When you turn off the bathroom light at night, you suddenly sprint like an Olympic sprinter for no logical reason.",
+            stupidityScore = 90,
+        ),
+        ToiletWisdom(
+            id = "bm_12",
+            category = WisdomCategory.BRAIN_MELTER,
+            prompt = "A bathtub is just the reverse of a boat — it keeps water inside instead of outside.",
+            stupidityScore = 94,
+        ),
 
         // Weirdly Real Facts
         ToiletWisdom(
@@ -204,8 +319,14 @@ object FlushBrainContent {
             prompt = "Your singing genuinely sounds better in a tiled bathroom because hard ceramic walls act like a natural reverb chamber and boost resonant frequencies.",
             stupidityScore = 73,
         ),
+        ToiletWisdom(
+            id = "rf_9",
+            category = WisdomCategory.REAL_FACT,
+            prompt = "World Toilet Day is an official United Nations observance celebrated every November 19 to promote clean sanitation worldwide.",
+            stupidityScore = 62,
+        ),
 
-        // Bad Riddles (with tap-to-reveal punchline!)
+        // Bad Riddles
         ToiletWisdom(
             id = "br_1",
             category = WisdomCategory.BAD_RIDDLE,
@@ -247,6 +368,13 @@ object FlushBrainContent {
             prompt = "What do you call a toilet that tells terrible jokes?",
             punchline = "A stand-up commode-ian!",
             stupidityScore = 99,
+        ),
+        ToiletWisdom(
+            id = "br_7",
+            category = WisdomCategory.BAD_RIDDLE,
+            prompt = "Why don't shower curtains ever get invited to secret meetings?",
+            punchline = "Because they always get hung up on drama!",
+            stupidityScore = 92,
         ),
     )
 
@@ -399,6 +527,56 @@ object FlushBrainContent {
             options = listOf("Exactly once", "Three rhythmic jiggles plus a hopeful glare", "Forty-seven times", "Ask it nicely in Latin"),
             correctIndex = 1,
             explanation = "Three rhythmic jiggles and a firm stare fixes 94% of household plumbing mysteries.",
+        ),
+
+        // Pack 4: Midnight Madness
+        QuizQuestion(
+            id = "mm_1",
+            pack = QuizPack.MIDNIGHT_MADNESS,
+            prompt = "You step into the bathroom at 3 AM and the cold porcelain seat hits you. What temperature is it legally required to feel like?",
+            options = listOf("Room temperature", "Antarctic iceberg (-40°)", "Lukewarm soup", "Mildly sunny"),
+            correctIndex = 1,
+            explanation = "Science cannot explain how a 70°F bathroom creates a -40°F toilet seat at 3 AM.",
+        ),
+        QuizQuestion(
+            id = "mm_2",
+            pack = QuizPack.MIDNIGHT_MADNESS,
+            prompt = "If a rubber duck floats in a bathtub on a cruise ship, is the duck floating in the ocean?",
+            options = listOf("Yes, transitively!", "Only if it has a tiny passport", "No, it's double-buffered water", "Ask the captain"),
+            correctIndex = 2,
+            explanation = "It's water inside a boat floating on water — peak inception physics!",
+        ),
+        QuizQuestion(
+            id = "mm_3",
+            pack = QuizPack.MIDNIGHT_MADNESS,
+            prompt = "Why do you turn down the shower temperature by 1 millimeter and get Arctic frostbite?",
+            options = listOf("Shower handles only have 'Lava' and 'Glacier'", "Math broke", "The water pipes are moody", "Your hand slipped"),
+            correctIndex = 0,
+            explanation = "Every shower dial has a 0.002-degree sweet spot guarded by an ancient plumbing curse.",
+        ),
+        QuizQuestion(
+            id = "mm_4",
+            pack = QuizPack.MIDNIGHT_MADNESS,
+            prompt = "You brush your teeth, then accidentally look in the mirror and make a ridiculous face. Why?",
+            options = listOf("Checking dental aerodynamics", "Universal human reflex", "Practicing for a movie audition", "The mirror started it"),
+            correctIndex = 1,
+            explanation = "Nobody has ever finished brushing their teeth without raising at least one dramatic eyebrow.",
+        ),
+        QuizQuestion(
+            id = "mm_5",
+            pack = QuizPack.MIDNIGHT_MADNESS,
+            prompt = "When you open a fresh mega-pack of toilet paper, how long does the first roll last compared to the last roll?",
+            options = listOf("Exactly the same", "First roll vanishes in 12 hours; last roll lasts 3 weeks", "Last roll disappears instantly", "Rolls are an illusion"),
+            correctIndex = 1,
+            explanation = "Pure scarcity economics! When only one roll remains, everyone suddenly becomes a conservationist.",
+        ),
+        QuizQuestion(
+            id = "mm_6",
+            pack = QuizPack.MIDNIGHT_MADNESS,
+            prompt = "What happens when you try to close a squeaky bathroom door quietly at 2 AM?",
+            options = listOf("Silent ninja perfection", "It echoes like a medieval drawbridge", "The hinges politely whisper", "Time stops"),
+            correctIndex = 1,
+            explanation = "The slower you turn the doorknob, the louder the latch clicks. Physics is cruel at 2 AM.",
         ),
     )
 }

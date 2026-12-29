@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.HighlightOff
@@ -66,15 +68,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.ClickerCatalog
 import com.example.data.QuizPack
+import com.example.ui.theme.AquaSwirl
+import com.example.ui.theme.GoldenPlunger
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MintTile
 import com.example.ui.theme.MintTileSoft
+import com.example.ui.theme.RoyalFlushBlue
+import com.example.ui.theme.RubberDuckCoral
 import com.example.viewmodel.QuizStage
 
 @Composable
 fun QuizScreen(
     quizStage: QuizStage,
+    completedPackIds: Set<String>,
+    quizzesCompleted: Int,
+    bestToiletIq: Int,
     hapticsEnabled: Boolean,
     onStartPack: (QuizPack) -> Unit,
     onSelectOption: (Int) -> Unit,
@@ -88,6 +98,9 @@ fun QuizScreen(
 
     when (quizStage) {
         is QuizStage.PackSelection -> PackSelectionContent(
+            completedPackIds = completedPackIds,
+            quizzesCompleted = quizzesCompleted,
+            bestToiletIq = bestToiletIq,
             onStartPack = onStartPack,
             modifier = modifier,
         )
@@ -112,6 +125,9 @@ fun QuizScreen(
 
 @Composable
 private fun PackSelectionContent(
+    completedPackIds: Set<String>,
+    quizzesCompleted: Int,
+    bestToiletIq: Int,
     onStartPack: (QuizPack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -134,36 +150,63 @@ private fun PackSelectionContent(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(18.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.quiz_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.quiz_subtitle),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.quiz_title),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.quiz_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        AsyncImage(
+                            model = R.drawable.img_plunger_trophy_1798567280412,
+                            contentDescription = stringResource(R.string.cd_plunger_trophy),
+                            placeholder = previewPainter,
+                            error = previewPainter,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(82.dp)
+                                .clip(RoundedCornerShape(20.dp)),
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    AsyncImage(
-                        model = R.drawable.img_plunger_trophy_1798567280412,
-                        contentDescription = stringResource(R.string.cd_plunger_trophy),
-                        placeholder = previewPainter,
-                        error = previewPainter,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(84.dp)
-                            .clip(RoundedCornerShape(20.dp)),
-                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        QuizStatPill(
+                            label = stringResource(R.string.quiz_stat_cleared),
+                            value = "${completedPackIds.size}/${QuizPack.entries.size}",
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuizStatPill(
+                            label = stringResource(R.string.quiz_stat_best_iq),
+                            value = if (bestToiletIq > 0) "$bestToiletIq" else "--",
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuizStatPill(
+                            label = stringResource(R.string.quiz_stat_quizzes),
+                            value = "$quizzesCompleted",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
@@ -173,14 +216,51 @@ private fun PackSelectionContent(
                 text = stringResource(R.string.quiz_choose_pack),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+                modifier = Modifier.padding(top = 2.dp, start = 4.dp),
             )
         }
 
         items(QuizPack.entries, key = { it.id }) { pack ->
             QuizPackCard(
                 pack = pack,
+                isCleared = pack.id in completedPackIds,
                 onClick = { onStartPack(pack) },
+            )
+        }
+
+        item(key = "quiz_bottom_spacer") {
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun QuizStatPill(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -189,28 +269,30 @@ private fun PackSelectionContent(
 @Composable
 private fun QuizPackCard(
     pack: QuizPack,
+    isCleared: Boolean,
     onClick: () -> Unit,
 ) {
     val icon: ImageVector = when (pack) {
         QuizPack.TRICK_QUESTIONS -> Icons.Filled.Psychology
         QuizPack.BATHROOM_SCIENCE -> Icons.Filled.Science
         QuizPack.PURE_NONSENSE -> Icons.Filled.SentimentVerySatisfied
-    }
-    val containerColor = when (pack) {
-        QuizPack.TRICK_QUESTIONS -> MaterialTheme.colorScheme.surface
-        QuizPack.BATHROOM_SCIENCE -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-        QuizPack.PURE_NONSENSE -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+        QuizPack.MIDNIGHT_MADNESS -> Icons.Filled.Bedtime
     }
     val accentColor = when (pack) {
-        QuizPack.TRICK_QUESTIONS -> MaterialTheme.colorScheme.primary
-        QuizPack.BATHROOM_SCIENCE -> MaterialTheme.colorScheme.secondary
-        QuizPack.PURE_NONSENSE -> MaterialTheme.colorScheme.tertiary
+        QuizPack.TRICK_QUESTIONS -> RoyalFlushBlue
+        QuizPack.BATHROOM_SCIENCE -> AquaSwirl
+        QuizPack.PURE_NONSENSE -> GoldenPlunger
+        QuizPack.MIDNIGHT_MADNESS -> RubberDuckCoral
     }
 
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = if (isCleared) 1.5.dp else 1.dp,
+            color = if (isCleared) MintTile else MaterialTheme.colorScheme.outlineVariant,
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -255,16 +337,42 @@ private fun QuizPackCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = accentColor.copy(alpha = 0.14f),
-                    shape = CircleShape,
-                ) {
-                    Text(
-                        text = pack.badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accentColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        color = accentColor.copy(alpha = 0.14f),
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = pack.badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = pack.xpRewardLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    if (isCleared) {
+                        Surface(
+                            color = MintTileSoft,
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.quiz_pack_cleared_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MintTile,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
             }
             Icon(
@@ -630,7 +738,7 @@ private fun QuizDiplomaContent(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     AsyncImage(
                         model = R.drawable.img_plunger_trophy_1798567280412,
@@ -639,11 +747,11 @@ private fun QuizDiplomaContent(
                         error = previewPainter,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(144.dp)
+                            .size(136.dp)
                             .clip(RoundedCornerShape(28.dp)),
                     )
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
                         text = stringResource(R.string.quiz_estimated_iq, stage.estimatedIq),
@@ -673,6 +781,35 @@ private fun QuizDiplomaContent(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = CircleShape,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.quiz_earned_summary,
+                                    stage.totalXpEarned,
+                                    ClickerCatalog.formatCompact(stage.totalFlushesEarned.toDouble()),
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
                 }
             }
         }

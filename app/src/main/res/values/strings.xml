@@ -14,39 +14,75 @@
     <string name="action_sound_off">Sound effects muted</string>
     <string name="action_haptics_on">Haptics enabled</string>
     <string name="action_haptics_off">Haptics muted</string>
+    <string name="action_reminders">Open throne reminders</string>
     <string name="cd_throne_hero">Royal porcelain toilet throne with golden plunger scepter and rubber duck</string>
     <string name="cd_plunger_trophy">Golden plunger trophy award</string>
+    <string name="cd_soundfx_dj">Yellow rubber duck wearing headphones behind a glowing porcelain DJ soundboard</string>
+    <string name="cd_wisdom_scroll">Glowing golden quilted toilet paper wisdom scroll with tiny scholar rubber duck</string>
     <string name="cd_flush_button">Pull flush handle for next absurd thought</string>
     <string name="cd_share_thought">Share this toilet thought</string>
+    <string name="cd_favorite_wisdom">Save or unsave this wisdom</string>
     <string name="cd_start_timer">Start throne timer</string>
     <string name="cd_pause_timer">Pause throne timer</string>
     <string name="cd_reset_timer">Reset throne timer</string>
 
+    <!-- Leveling & XP -->
+    <string name="level_badge_short">LV %1$d</string>
+    <string name="level_xp_progress">%1$d / %2$d XP</string>
+    <string name="level_total_xp">Total XP: %1$d</string>
+    <string name="level_up_banner_tag">LEVEL UP UNLOCKED!</string>
+    <string name="level_up_headline">You reached Level %1$d!</string>
+    <string name="level_up_cta">Claim Royal Glory</string>
+    <string name="xp_gain_pill">+%1$d XP</string>
+
+    <!-- Notifications & Reminders -->
+    <string name="notif_channel_name">Throne Reminders</string>
+    <string name="notif_channel_desc">Funny reminders to level up, flush for thoughts, and stretch your legs.</string>
+    <string name="notif_demo_title">FlushBrain 10s Check-In!</string>
+    <string name="notif_demo_body">Your royal throne reminder works! Tap to grab a fresh thought and level up.</string>
+    <string name="notif_numb_legs_title">Numb Legs Warning!</string>
+    <string name="notif_numb_legs_body">You have been on the throne for 5 minutes — wiggle those toes before TV-static hits!</string>
+    <string name="reminder_card_title">Throne Reminders</string>
+    <string name="reminder_card_subtitle">Get funny nudges to level up, grab thoughts &amp; avoid numb legs.</string>
+    <string name="reminder_toggle_label">Enable Reminder Notifications</string>
+    <string name="reminder_schedule_label">Reminder Cadence</string>
+    <string name="reminder_send_now">Send Now</string>
+    <string name="reminder_send_10s">Remind in 10s</string>
+    <string name="reminder_status_sent">Notification sent! Check your status bar.</string>
+    <string name="reminder_status_scheduled_10s">Reminder scheduled — arriving in 10 seconds!</string>
+    <string name="reminder_status_enabled">Reminders active (%1$s).</string>
+    <string name="reminder_status_denied">Notification permission denied. Enable notifications in Android Settings to receive alerts.</string>
+    <string name="reminder_sheet_close">Done</string>
+
     <!-- Throne Screen -->
     <string name="throne_header_badge">ROYAL PORCELAIN LAB</string>
     <string name="throne_meter_title">Stupidity-o-Meter</string>
-    <string name="throne_meter_subtitle">Flush count: %1$d</string>
-    <string name="throne_flush_cta">PULL TO FLUSH</string>
+    <string name="throne_meter_subtitle">Lifetime flushes: %1$d</string>
+    <string name="throne_flush_cta">PULL TO FLUSH (+15 XP)</string>
     <string name="throne_flushing_label">SWIRLING...</string>
     <string name="throne_thought_header">FRESH THRONE THOUGHT</string>
-    <string name="throne_thought_next">Flush for Another</string>
+    <string name="throne_thought_next">Flush for Another (+15 XP)</string>
     <string name="throne_timer_title">Numb Legs Timer</string>
     <string name="throne_timer_start">Sit Down</string>
     <string name="throne_timer_pause">Pause</string>
     <string name="throne_timer_reset">Reset</string>
     <string name="throne_verdict_label">CURRENT RANK</string>
-    <string name="throne_share_template">"FlushBrain Throne Thought: \"%1$s\" — Certified %2$s"</string>
+    <string name="throne_share_template">"FlushBrain Throne Thought: \"%1$s\" — Level %2$d %3$s"</string>
 
     <!-- Quiz Screen -->
     <string name="quiz_title">Toilet IQ Test</string>
-    <string name="quiz_subtitle">Scientifically unscientific brain-drain questions built for the bathroom.</string>
+    <string name="quiz_subtitle">Scientifically unscientific brain-drain quizzes built for leveling up.</string>
     <string name="quiz_choose_pack">Pick Your Brain-Drain Pack</string>
+    <string name="quiz_stat_cleared">Packs Cleared</string>
+    <string name="quiz_stat_best_iq">Best Toilet IQ</string>
+    <string name="quiz_stat_quizzes">Quizzes Done</string>
+    <string name="quiz_pack_cleared_badge">CLEARED</string>
     <string name="quiz_progress">Question %1$d of %2$d</string>
     <string name="quiz_streak">Streak: %1$d</string>
     <string name="quiz_next">Next Question</string>
-    <string name="quiz_see_verdict">Reveal My Verdict</string>
-    <string name="quiz_correct_badge">SUSPICIOUSLY SMART</string>
-    <string name="quiz_wrong_badge">CERTIFIED LOO MOMENT</string>
+    <string name="quiz_see_verdict">Reveal My Verdict (+40 XP)</string>
+    <string name="quiz_correct_badge">SUSPICIOUSLY SMART (+25 XP)</string>
+    <string name="quiz_wrong_badge">CERTIFIED LOO MOMENT (+10 XP)</string>
     <string name="quiz_diploma_header">OFFICIAL PORCELAIN DIPLOMA</string>
     <string name="quiz_score_summary">%1$d / %2$d Correct</string>
     <string name="quiz_estimated_iq">TOILET IQ: %1$d</string>
@@ -57,23 +93,51 @@
     <string name="quiz_back_to_packs">Back to quiz packs</string>
 
     <!-- Soundboard Screen -->
-    <string name="sound_title">Emergency SoundFX</string>
-    <string name="sound_subtitle">Tap any ceramic tile to deploy tactical bathroom acoustics.</string>
-    <string name="sound_chaos_button">CHAOS FLUSH COMBO</string>
+    <string name="sound_title">DJ Ducky SoundFX</string>
+    <string name="sound_subtitle">15 synthesized bathroom acoustics + build your own 4-beat Flush Mix!</string>
+    <string name="sound_chaos_button">CHAOS FLUSH COMBO (+25 XP)</string>
     <string name="sound_chaos_playing">DEPLOYING CHAOS...</string>
+    <string name="sound_mystery_button">Mystery Blast</string>
+    <string name="sound_mixer_title">Custom 4-Beat Flush Mixer</string>
+    <string name="sound_mixer_hint_recording">Recording ON — tap any 4 sound tiles below!</string>
+    <string name="sound_mixer_hint_idle">Tap Record to chain 4 favorite sounds into a custom remix.</string>
+    <string name="sound_mixer_record">Record Mix</string>
+    <string name="sound_mixer_recording">Recording...</string>
+    <string name="sound_mixer_play">Play Mix (+20 XP)</string>
+    <string name="sound_mixer_clear">Clear</string>
     <string name="sound_muted_banner">Audio is currently muted. Tap the speaker icon above to unmute.</string>
     <string name="sound_now_playing">NOW ECHOING: %1$s</string>
-    <string name="sound_ready">TAP A TILE TO BLAST</string>
+    <string name="sound_ready">TAP ANY OF 15 TILES TO BLAST (+5 XP)</string>
 
     <!-- Wisdom & Mini-Game Screen -->
     <string name="wisdom_title">Scroll of Nonsense</string>
     <string name="wisdom_subtitle">Absurd thoughts, weirdly real facts, and terrible bathroom riddles.</string>
-    <string name="wisdom_tap_reveal">Tap to reveal punchline</string>
+    <string name="wisdom_empty_saved">No saved wisdom yet! Tap the heart icon on any thought, fact, or riddle to bookmark it here.</string>
+    <string name="wisdom_tap_reveal">Tap to reveal punchline (+8 XP)</string>
     <string name="wisdom_tp_title">Speed Unroll Challenge</string>
-    <string name="wisdom_tp_subtitle">Tap frantically to unroll 50 sheets of ultra-plush stupidity.</string>
+    <string name="wisdom_tp_subtitle">Tap frantically to obliterate the roll and earn bonus XP!</string>
     <string name="wisdom_tp_tap_button">PULL SHEET!</string>
     <string name="wisdom_tp_reset">Fresh Roll</string>
     <string name="wisdom_tp_sheets">%1$d / %2$d sheets</string>
-    <string name="wisdom_tp_complete">ROLL OBLITERATED in %1$.1fs!</string>
-    <string name="wisdom_tp_best">Session Best: %1$.1fs</string>
+    <string name="wisdom_tp_speed">%1$.1f/s</string>
+    <string name="wisdom_tp_complete">ROLL OBLITERATED in %1$.1fs! (+%2$d XP)</string>
+    <string name="wisdom_tp_best">All-Time Best: %1$.1fs</string>
+
+    <!-- Clicker & Upgrade Shop -->
+    <string name="clicker_balance_label">FLUSHES</string>
+    <string name="clicker_per_tap">+%1$s / tap</string>
+    <string name="clicker_per_sec">+%1$s / sec auto</string>
+    <string name="clicker_level_mult">LV %1$d • x%2$.1f</string>
+    <string name="clicker_tap_cta">TAP TO FLUSH!</string>
+    <string name="clicker_fever_active">2X FLUSH FEVER!</string>
+    <string name="clicker_fever_charge">Fever Meter</string>
+    <string name="clicker_shop_title">Flush Upgrade Shop</string>
+    <string name="clicker_shop_subtitle">Spend clicks to supercharge taps and auto-click in the background.</string>
+    <string name="clicker_buy_label">Buy • %1$s</string>
+    <string name="clicker_owned_badge">x%1$d</string>
+    <string name="clicker_offline_title">Welcome Back! Auto-Flushers Worked!</string>
+    <string name="clicker_offline_body">Earned +%1$s Flushes in the background while away (%2$s).</string>
+    <string name="clicker_offline_collect">Awesome!</string>
+    <string name="level_up_multiplier_perk">Permanent Click Boost: +%1$d%% All Flushes!</string>
+    <string name="quiz_earned_summary">+%1$d XP  •  +%2$s Flushes</string>
 </resources>

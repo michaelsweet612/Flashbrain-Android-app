@@ -17,6 +17,7 @@ enum class LooSound(
     val id: String,
     val label: String,
     val subtitle: String,
+    val isBoardPad: Boolean = true,
 ) {
     MEGA_FLUSH("mega_flush", "Mega Flush", "Vortex swirl"),
     TURBO_PLUNGER("turbo_plunger", "Turbo Plunger", "Suction pop"),
@@ -27,9 +28,16 @@ enum class LooSound(
     SUBMARINE_SONAR("submarine_sonar", "Porcelain Sonar", "Deep echo"),
     LASER_ZAP("laser_zap", "Turbo Bidet", "Sci-fi zap"),
     POLITE_COUGH("polite_cough", "Polite Ahem", "Tactical cover"),
-    QUIZ_CORRECT("quiz_correct", "Correct", "Sparkle chime"),
-    QUIZ_WRONG("quiz_wrong", "Wrong", "Goofy boing"),
-    TP_RIP("tp_rip", "TP Rip", "Paper tear"),
+    BA_DUM_TSS("ba_dum_tss", "Ba-Dum-Tss", "Comedy rimshot"),
+    CARTOON_BOING("cartoon_boing", "Spring Boing", "Goofy bounce"),
+    TOOT_TRUMPET("toot_trumpet", "Party Kazoo", "Cheeky horn"),
+    AIR_HORN("air_horn", "Mega Airhorn", "Stadium hype"),
+    SLIDE_WHISTLE("slide_whistle", "Slide Whistle", "Cartoon swoop"),
+    PIPE_CLANK("pipe_clank", "Pipe Clank", "Plumbing gong"),
+    QUIZ_CORRECT("quiz_correct", "Correct", "Sparkle chime", isBoardPad = false),
+    QUIZ_WRONG("quiz_wrong", "Wrong", "Goofy boing", isBoardPad = false),
+    TP_RIP("tp_rip", "TP Rip", "Paper tear", isBoardPad = false),
+    LEVEL_UP("level_up", "Level Up", "Royal chime", isBoardPad = false),
 }
 
 class LooSoundSynthesizer {
@@ -48,9 +56,16 @@ class LooSoundSynthesizer {
                 LooSound.SUBMARINE_SONAR -> synthSonar()
                 LooSound.LASER_ZAP -> synthLaser()
                 LooSound.POLITE_COUGH -> synthPoliteCough()
+                LooSound.BA_DUM_TSS -> synthBaDumTss()
+                LooSound.CARTOON_BOING -> synthCartoonBoing()
+                LooSound.TOOT_TRUMPET -> synthTootTrumpet()
+                LooSound.AIR_HORN -> synthAirHorn()
+                LooSound.SLIDE_WHISTLE -> synthSlideWhistle()
+                LooSound.PIPE_CLANK -> synthPipeClank()
                 LooSound.QUIZ_CORRECT -> synthQuizCorrect()
                 LooSound.QUIZ_WRONG -> synthQuizWrong()
                 LooSound.TP_RIP -> synthPaperRip()
+                LooSound.LEVEL_UP -> synthLevelUp()
             }
             playPcm(samples)
         }
@@ -116,20 +131,17 @@ class LooSoundSynthesizer {
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
             val progress = t / durationSec
-            // Swoosh envelope: quick surge, swirling plateau, gentle drain
             val env = when {
                 progress < 0.14 -> progress / 0.14
                 progress < 0.65 -> 1.0 - 0.18 * ((progress - 0.14) / 0.51)
                 else -> (1.0 - (progress - 0.65) / 0.35).coerceAtLeast(0.0) * 0.82
             }
             val white = rng.nextDouble(-1.0, 1.0)
-            // Sweeping low-pass cutoff mimics vortex rushing water
             val alpha = 0.06 + 0.22 * sin(PI * progress).coerceAtLeast(0.0)
             lowPass += alpha * (white - lowPass)
             val band = lowPass - prevLow * 0.55
             prevLow = lowPass
 
-            // Add comic drain gurgle bubbles near the end
             val gurgle = if (progress > 0.52) {
                 val bubblePhase = sin(2.0 * PI * (120.0 + 180.0 * sin(2.0 * PI * 9.0 * t)) * t)
                 bubblePhase * 0.24 * ((progress - 0.52) / 0.48)
@@ -158,11 +170,7 @@ class LooSoundSynthesizer {
                 110.0 + 420.0 * exp(-popWindow * 3.5) + 90.0 * sin(2.0 * PI * 14.0 * t)
             }
             phase += 2.0 * PI * freq / sampleRate
-            val env = if (t < 0.24) {
-                sin(PI * popWindow)
-            } else {
-                exp(-popWindow * 4.2)
-            }
+            val env = if (t < 0.24) sin(PI * popWindow) else exp(-popWindow * 4.2)
             val wave = (sin(phase) * 0.8 + sin(phase * 2.0) * 0.2) * env
             out[i] = (wave.coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.85).toInt().toShort()
         }
@@ -194,10 +202,10 @@ class LooSoundSynthesizer {
 
     private fun synthSadTrombone(): ShortArray {
         val notes = listOf(
-            Triple(311.13, 0.0, 0.28),   // Eb4
-            Triple(293.66, 0.30, 0.28),  // D4
-            Triple(277.18, 0.60, 0.28),  // Db4
-            Triple(261.63, 0.90, 0.68),  // C4 with slide + vibrato
+            Triple(311.13, 0.0, 0.28),
+            Triple(293.66, 0.30, 0.28),
+            Triple(277.18, 0.60, 0.28),
+            Triple(261.63, 0.90, 0.68),
         )
         val durationSec = 1.62
         val count = (sampleRate * durationSec).toInt()
@@ -222,7 +230,6 @@ class LooSoundSynthesizer {
                         local > 0.82 -> (1.0 - local) / 0.18
                         else -> 1.0
                     }
-                    // Warm brassy tone via odd/even harmonics
                     sample = (sin(phase) * 0.55 + sin(phase * 2.0) * 0.28 + sin(phase * 3.0) * 0.17) * env
                 }
             }
@@ -262,10 +269,10 @@ class LooSoundSynthesizer {
 
     private fun synthFanfare(): ShortArray {
         val notes = listOf(
-            Triple(523.25, 0.00, 0.13), // C5
-            Triple(659.25, 0.14, 0.13), // E5
-            Triple(783.99, 0.28, 0.13), // G5
-            Triple(1046.5, 0.42, 0.46), // C6
+            Triple(523.25, 0.00, 0.13),
+            Triple(659.25, 0.14, 0.13),
+            Triple(783.99, 0.28, 0.13),
+            Triple(1046.5, 0.42, 0.46),
         )
         val durationSec = 0.92
         val count = (sampleRate * durationSec).toInt()
@@ -335,6 +342,177 @@ class LooSoundSynthesizer {
             lp += 0.22 * (noise - lp)
             val vocal = sin(2.0 * PI * 195.0 * t) * 0.45 + lp * 0.9
             out[i] = ((vocal * env).coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.75).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthBaDumTss(): ShortArray {
+        val durationSec = 0.95
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        val rng = Random(101)
+        var prevNoise = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            var sample = 0.0
+            // "Ba" tom hit at 0.00s
+            if (t < 0.16) {
+                val freq = 165.0 * exp(-t * 8.0) + 60.0
+                sample += sin(2.0 * PI * freq * t) * exp(-t * 16.0) * 0.85
+            }
+            // "Dum" snare hit at 0.18s
+            if (t in 0.18..0.38) {
+                val lt = t - 0.18
+                val body = sin(2.0 * PI * (210.0 * exp(-lt * 6.0) + 95.0) * lt)
+                val snap = rng.nextDouble(-1.0, 1.0) * 0.45
+                sample += (body * 0.65 + snap) * exp(-lt * 14.0)
+            }
+            // "Tss!" sparkling cymbal crash at 0.40s
+            if (t >= 0.40) {
+                val lt = t - 0.40
+                val white = rng.nextDouble(-1.0, 1.0)
+                val hp = white - prevNoise * 0.85
+                prevNoise = white
+                val shimmer = sin(2.0 * PI * 5400.0 * lt) * 0.25 + sin(2.0 * PI * 7800.0 * lt) * 0.15
+                sample += (hp * 0.85 + shimmer) * exp(-lt * 4.8) * 0.72
+            }
+            out[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.8).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthCartoonBoing(): ShortArray {
+        val durationSec = 0.68
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            val p = t / durationSec
+            val wobble = 95.0 * sin(2.0 * PI * 18.0 * t) * exp(-p * 2.2)
+            val freq = 140.0 + 280.0 * p + wobble
+            phase += 2.0 * PI * freq / sampleRate
+            val env = exp(-p * 2.8) * (if (p < 0.05) p / 0.05 else 1.0)
+            val wave = (sin(phase) * 0.65 + sin(phase * 2.0) * 0.25 + sin(phase * 3.0) * 0.1) * env
+            out[i] = (wave.coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.78).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthTootTrumpet(): ShortArray {
+        val durationSec = 0.52
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            val p = t / durationSec
+            val freq = 220.0 + 45.0 * sin(PI * p) + 12.0 * sin(2.0 * PI * 28.0 * t)
+            phase += 2.0 * PI * freq / sampleRate
+            val env = when {
+                p < 0.10 -> p / 0.10
+                p > 0.78 -> (1.0 - p) / 0.22
+                else -> 1.0
+            }
+            // Cheeky buzzy kazoo/party horn waveform
+            val raw = sin(phase) * 0.45 + sin(phase * 2.0) * 0.30 + sin(phase * 3.0) * 0.18 + sin(phase * 5.0) * 0.10
+            out[i] = (raw * env * Short.MAX_VALUE * 0.75).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthAirHorn(): ShortArray {
+        val blasts = listOf(
+            0.00 to 0.14,
+            0.18 to 0.14,
+            0.36 to 0.48,
+        )
+        val durationSec = 0.88
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            var sample = 0.0
+            for ((start, len) in blasts) {
+                if (t >= start && t < start + len) {
+                    val lt = t - start
+                    val p = lt / len
+                    val env = if (p < 0.08) p / 0.08 else if (p > 0.82) (1.0 - p) / 0.18 else 1.0
+                    // Classic detuned triad horn chord
+                    val h1 = sin(2.0 * PI * 440.0 * lt) + 0.5 * sin(2.0 * PI * 880.0 * lt)
+                    val h2 = sin(2.0 * PI * 554.37 * lt) + 0.4 * sin(2.0 * PI * 1108.7 * lt)
+                    val h3 = sin(2.0 * PI * 662.0 * lt) * 0.65
+                    sample = ((h1 + h2 + h3) / 3.2) * env
+                }
+            }
+            out[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.72).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthSlideWhistle(): ShortArray {
+        val durationSec = 0.72
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val p = i.toDouble() / count
+            val freq = if (p < 0.5) {
+                520.0 + 1380.0 * (p * 2.0)
+            } else {
+                1900.0 - 1420.0 * ((p - 0.5) * 2.0)
+            }
+            phase += 2.0 * PI * freq / sampleRate
+            val env = sin(PI * p)
+            val tone = (sin(phase) * 0.86 + sin(phase * 2.0) * 0.14) * env
+            out[i] = (tone.coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.66).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthPipeClank(): ShortArray {
+        val durationSec = 0.75
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            // Inharmonic metallic pipe partials
+            val s1 = sin(2.0 * PI * 318.0 * t) * exp(-t * 5.0)
+            val s2 = sin(2.0 * PI * 762.0 * t) * exp(-t * 7.5) * 0.7
+            val s3 = sin(2.0 * PI * 1340.0 * t) * exp(-t * 10.5) * 0.45
+            val s4 = sin(2.0 * PI * 2110.0 * t) * exp(-t * 14.0) * 0.25
+            val sum = (s1 + s2 + s3 + s4) * 0.55
+            out[i] = (sum.coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.82).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthLevelUp(): ShortArray {
+        val notes = listOf(
+            Triple(523.25, 0.00, 0.11), // C5
+            Triple(659.25, 0.10, 0.11), // E5
+            Triple(783.99, 0.20, 0.11), // G5
+            Triple(1046.5, 0.30, 0.14), // C6
+            Triple(1318.5, 0.43, 0.42), // E6 sparkle finish
+        )
+        val durationSec = 0.90
+        val count = (sampleRate * durationSec).toInt()
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            var sample = 0.0
+            for ((freq, start, len) in notes) {
+                if (t >= start && t < start + len) {
+                    val lt = t - start
+                    val p = lt / len
+                    val env = if (p < 0.06) p / 0.06 else exp(-(p - 0.06) * 2.8)
+                    val tone = sin(2.0 * PI * freq * lt) * 0.65 +
+                        sin(2.0 * PI * freq * 2.0 * lt) * 0.25 +
+                        sin(2.0 * PI * freq * 3.0 * lt) * 0.10
+                    sample += tone * env * 0.72
+                }
+            }
+            out[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE * 0.76).toInt().toShort()
         }
         return out
     }

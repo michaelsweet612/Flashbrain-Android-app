@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -12,12 +13,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,44 +36,61 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cyclone
+import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Plumbing
+import androidx.compose.material.icons.filled.PrecisionManufacturing
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -80,53 +104,151 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.ClickerCatalog
+import com.example.data.ClickerUpgrade
 import com.example.data.FlushBrainContent
+import com.example.data.UpgradeFilter
+import com.example.data.UpgradeType
+import com.example.ui.components.LevelProgressCard
 import com.example.ui.theme.AquaSwirl
 import com.example.ui.theme.GoldenPlunger
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.MintTile
 import com.example.ui.theme.RoyalFlushBlue
 import com.example.ui.theme.RubberDuckCoral
 import com.example.viewmodel.FlushBrainUiState
+import com.example.viewmodel.OfflineEarningsBanner
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun ThroneScreen(
     uiState: FlushBrainUiState,
-    onPullFlush: () -> Unit,
+    onTapClicker: () -> Unit,
+    onBuyUpgrade: (ClickerUpgrade) -> Unit,
+    onSelectUpgradeFilter: (UpgradeFilter) -> Unit,
+    onPullFlushThought: () -> Unit,
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
+    onOpenReminders: () -> Unit,
+    onDismissOfflineBanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
+    val filteredUpgrades = remember(uiState.selectedUpgradeFilter) {
+        when (uiState.selectedUpgradeFilter) {
+            UpgradeFilter.ALL -> ClickerCatalog.upgrades
+            UpgradeFilter.TAP_POWER -> ClickerCatalog.upgrades.filter { it.type == UpgradeType.TAP_POWER }
+            UpgradeFilter.AUTO_CLICKER -> ClickerCatalog.upgrades.filter { it.type == UpgradeType.AUTO_CLICKER }
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "hero") {
-            ThroneHeroBanner(
-                rankTitle = uiState.currentRank.title,
-                flushCount = uiState.flushCount,
+        item(key = "offline_banner") {
+            AnimatedVisibility(
+                visible = uiState.offlineEarnings != null,
+                enter = fadeIn() + expandVertically(),
+            ) {
+                uiState.offlineEarnings?.let { banner ->
+                    OfflineAutoClickBanner(
+                        banner = banner,
+                        onDismiss = onDismissOfflineBanner,
+                    )
+                }
+            }
+        }
+
+        item(key = "level_card") {
+            LevelProgressCard(
+                levelProgress = uiState.levelProgress,
+                remindersEnabled = uiState.preferences.remindersEnabled,
+                onOpenReminders = onOpenReminders,
             )
         }
 
-        item(key = "stupidity_meter") {
-            StupidityMeterCard(
-                stupidityLevel = uiState.stupidityLevel,
-                rankTitle = uiState.currentRank.title,
-                rankMotto = uiState.currentRank.motto,
-                flushCount = uiState.flushCount,
-                isFlushing = uiState.isFlushing,
-                onPullFlush = {
+        item(key = "clicker_stage") {
+            ToiletClickerStageCard(
+                uiState = uiState,
+                onTap = {
+                    if (uiState.preferences.hapticsEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onTapClicker()
+                },
+            )
+        }
+
+        item(key = "shop_header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.ShoppingCart,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.clicker_shop_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.clicker_shop_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    UpgradeFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = uiState.selectedUpgradeFilter == filter,
+                            onClick = { onSelectUpgradeFilter(filter) },
+                            label = {
+                                Text(
+                                    text = filter.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("upgrade_filter_${filter.name.lowercase()}"),
+                        )
+                    }
+                }
+            }
+        }
+
+        items(filteredUpgrades, key = { it.id }) { upgrade ->
+            val owned = uiState.upgradeCounts[upgrade.id] ?: 0
+            val cost = upgrade.costForOwned(owned)
+            val canAfford = uiState.flushes >= cost
+            UpgradeShopRow(
+                upgrade = upgrade,
+                owned = owned,
+                cost = cost,
+                canAfford = canAfford,
+                onBuy = {
                     if (uiState.preferences.hapticsEnabled) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
-                    onPullFlush()
+                    onBuyUpgrade(upgrade)
                 },
             )
         }
@@ -135,7 +257,8 @@ fun ThroneScreen(
             val shareTemplate = stringResource(
                 R.string.throne_share_template,
                 uiState.currentThought.prompt,
-                uiState.currentRank.title,
+                uiState.levelProgress.level,
+                uiState.levelProgress.title,
             )
             ThroneThoughtCard(
                 thoughtText = uiState.currentThought.prompt,
@@ -143,9 +266,9 @@ fun ThroneScreen(
                 isFlushing = uiState.isFlushing,
                 onNextThought = {
                     if (uiState.preferences.hapticsEnabled) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
-                    onPullFlush()
+                    onPullFlushThought()
                 },
                 onShare = {
                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -171,16 +294,81 @@ fun ThroneScreen(
             )
         }
 
-        item(key = "bottom_spacer") {
-            Spacer(modifier = Modifier.height(12.dp))
+        item(key = "throne_bottom_spacer") {
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 }
 
 @Composable
-private fun ThroneHeroBanner(
-    rankTitle: String,
-    flushCount: Int,
+private fun OfflineAutoClickBanner(
+    banner: OfflineEarningsBanner,
+    onDismiss: () -> Unit,
+) {
+    val awayLabel = when {
+        banner.awaySeconds >= 3600L -> "${banner.awaySeconds / 3600L}h ${(banner.awaySeconds % 3600L) / 60L}m"
+        banner.awaySeconds >= 60L -> "${banner.awaySeconds / 60L}m"
+        else -> "${banner.awaySeconds}s"
+    }
+
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        ),
+        border = BorderStroke(1.5.dp, GoldenPlunger),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.clicker_offline_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.clicker_offline_body,
+                        ClickerCatalog.formatCompact(banner.flushesEarned.toDouble()),
+                        awayLabel,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("offline_collect_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.clicker_offline_collect),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToiletClickerStageCard(
+    uiState: FlushBrainUiState,
+    onTap: () -> Unit,
 ) {
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_throne_hero_1798567281896)
@@ -188,82 +376,283 @@ private fun ThroneHeroBanner(
         null
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessHigh,
+        ),
+        label = "clicker_bounce",
+    )
+
+    val infinite = rememberInfiniteTransition(label = "ring_spin")
+    val ringRotation by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (uiState.isFeverActive) 1800 else 6500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "ring_angle",
+    )
+
     Card(
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        border = BorderStroke(
+            width = if (uiState.isFeverActive) 2.5.dp else 1.dp,
+            color = if (uiState.isFeverActive) GoldenPlunger else MaterialTheme.colorScheme.outlineVariant,
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Box(
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(16f / 9f),
-        ) {
-            AsyncImage(
-                model = R.drawable.img_throne_hero_1798567281896,
-                contentDescription = stringResource(R.string.cd_throne_hero),
-                placeholder = previewPainter,
-                error = previewPainter,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.12f),
-                                Color.Black.copy(alpha = 0.72f),
-                            )
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            MaterialTheme.colorScheme.surface,
                         )
                     )
+                )
+                .padding(20.dp),
+        ) {
+            // Balance & Rate Row
+            Text(
+                text = stringResource(R.string.clicker_balance_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f),
-                shape = CircleShape,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(12.dp),
+            Text(
+                text = ClickerCatalog.formatCompact(uiState.flushes),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("clicker_balance_text"),
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = CircleShape,
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.throne_header_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.TouchApp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.clicker_per_tap,
+                                ClickerCatalog.formatRate(uiState.flushesPerTap),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = CircleShape,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Cyclone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .rotate(if (uiState.flushesPerSecond > 0.0) ringRotation else 0f),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.clicker_per_sec,
+                                ClickerCatalog.formatRate(uiState.flushesPerSecond),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(16.dp),
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Big Interactive Tap-to-Flush Medallion!
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(214.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.throne_verdict_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                )
-                Text(
-                    text = rankTitle,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
-                )
-                Text(
-                    text = stringResource(R.string.throne_meter_subtitle, flushCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.88f),
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .rotate(ringRotation)
+                ) {
+                    val stroke = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            if (uiState.isFeverActive) {
+                                listOf(GoldenPlunger, RubberDuckCoral, AquaSwirl, GoldenPlunger)
+                            } else {
+                                listOf(RoyalFlushBlue, AquaSwirl, Color.Transparent, RoyalFlushBlue)
+                            }
+                        ),
+                        startAngle = 0f,
+                        sweepAngle = 290f,
+                        useCenter = false,
+                        style = stroke,
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    shadowElevation = if (isPressed) 2.dp else 10.dp,
+                    border = BorderStroke(
+                        width = 4.dp,
+                        color = if (uiState.isFeverActive) GoldenPlunger else Color.White,
+                    ),
+                    modifier = Modifier
+                        .size(186.dp)
+                        .scale(pressScale)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = androidx.compose.material3.ripple(bounded = true),
+                            onClick = onTap,
+                        )
+                        .testTag("toilet_clicker_button"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        AsyncImage(
+                            model = R.drawable.img_throne_hero_1798567281896,
+                            contentDescription = stringResource(R.string.clicker_tap_cta),
+                            placeholder = previewPainter,
+                            error = previewPainter,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.55f),
+                                        )
+                                    )
+                                )
+                        )
+                        Surface(
+                            color = if (uiState.isFeverActive) GoldenPlunger else RoyalFlushBlue.copy(alpha = 0.92f),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 14.dp),
+                        ) {
+                            Text(
+                                text = if (uiState.isFeverActive) {
+                                    stringResource(R.string.clicker_fever_active)
+                                } else {
+                                    stringResource(R.string.clicker_tap_cta)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Floating +1 / +5 Popups on Tap
+                uiState.tapPopups.forEach { popup ->
+                    Surface(
+                        color = if (uiState.isFeverActive) GoldenPlunger else AquaSwirl,
+                        shape = CircleShape,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(x = (popup.horizontalBias * 64f).dp, y = (-6).dp),
+                    ) {
+                        Text(
+                            text = popup.text,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = JetBrainsMonoFontFamily,
+                            ),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Fever Combo Meter
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = if (uiState.isFeverActive) RubberDuckCoral else GoldenPlunger,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (uiState.isFeverActive) {
+                                stringResource(R.string.clicker_fever_active)
+                            } else {
+                                stringResource(R.string.clicker_fever_charge)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (uiState.isFeverActive) RubberDuckCoral else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = "${(uiState.feverCharge * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { uiState.feverCharge },
+                    strokeCap = StrokeCap.Round,
+                    color = if (uiState.isFeverActive) RubberDuckCoral else GoldenPlunger,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape),
                 )
             }
         }
@@ -271,214 +660,135 @@ private fun ThroneHeroBanner(
 }
 
 @Composable
-private fun StupidityMeterCard(
-    stupidityLevel: Int,
-    rankTitle: String,
-    rankMotto: String,
-    flushCount: Int,
-    isFlushing: Boolean,
-    onPullFlush: () -> Unit,
+private fun UpgradeShopRow(
+    upgrade: ClickerUpgrade,
+    owned: Int,
+    cost: Long,
+    canAfford: Boolean,
+    onBuy: () -> Unit,
 ) {
-    val animatedLevel by animateFloatAsState(
-        targetValue = stupidityLevel.toFloat().coerceIn(0f, 100f),
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-        ),
-        label = "stupidity_level_gauge",
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "flush_spin")
-    val spinAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 650, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "vortex_angle",
-    )
-
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val needleColor = MaterialTheme.colorScheme.onSurface
+    val accent = when (upgrade.type) {
+        UpgradeType.TAP_POWER -> GoldenPlunger
+        UpgradeType.AUTO_CLICKER -> AquaSwirl
+    }
+    val bonusLabel = if (upgrade.type == UpgradeType.TAP_POWER) {
+        "+${ClickerCatalog.formatRate(upgrade.tapBonus)} / tap"
+    } else {
+        "+${ClickerCatalog.formatRate(upgrade.autoPerSecBonus)} / sec auto"
+    }
 
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = if (canAfford) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            },
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(
+            width = if (canAfford) 1.5.dp else 1.dp,
+            color = if (canAfford) accent.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (canAfford) 2.dp else 0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(14.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.throne_meter_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = rankMotto,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = CircleShape,
-                ) {
-                    Text(
-                        text = "${stupidityLevel}%",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                        ),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(168.dp),
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .size(216.dp)
-                        .padding(8.dp)
-                ) {
-                    val strokeWidth = 22.dp.toPx()
-                    val diameter = minOf(size.width, size.height) - strokeWidth
-                    val topLeft = Offset(
-                        (size.width - diameter) / 2f,
-                        (size.height - diameter) / 2f + 16.dp.toPx(),
-                    )
-                    val arcSize = Size(diameter, diameter)
-
-                    drawArc(
-                        color = trackColor,
-                        startAngle = 160f,
-                        sweepAngle = 220f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                    )
-
-                    val sweep = 220f * (animatedLevel / 100f)
-                    drawArc(
-                        brush = Brush.sweepGradient(
-                            colors = listOf(
-                                AquaSwirl,
-                                RoyalFlushBlue,
-                                GoldenPlunger,
-                                RubberDuckCoral,
-                            ),
-                            center = Offset(size.width / 2f, size.height / 2f + 16.dp.toPx()),
-                        ),
-                        startAngle = 160f,
-                        sweepAngle = sweep.coerceAtLeast(4f),
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                    )
-
-                    // Needle pointer
-                    val center = Offset(
-                        topLeft.x + diameter / 2f,
-                        topLeft.y + diameter / 2f,
-                    )
-                    val angleRad = (160f + sweep) * (PI / 180.0)
-                    val needleLen = diameter * 0.34f
-                    val tip = Offset(
-                        center.x + (cos(angleRad) * needleLen).toFloat(),
-                        center.y + (sin(angleRad) * needleLen).toFloat(),
-                    )
-                    drawLine(
-                        color = needleColor,
-                        start = center,
-                        end = tip,
-                        strokeWidth = 5.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                    drawCircle(
-                        color = needleColor,
-                        radius = 8.dp.toPx(),
-                        center = center,
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp),
-                ) {
-                    Text(
-                        text = rankTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = stringResource(R.string.throne_meter_subtitle, flushCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Button(
-                onClick = onPullFlush,
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isFlushing) {
-                        MaterialTheme.colorScheme.secondary
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .testTag("flush_button"),
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.16f)),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Cyclone,
-                    contentDescription = stringResource(R.string.cd_flush_button),
-                    modifier = Modifier
-                        .size(24.dp)
-                        .rotate(if (isFlushing) spinAngle else 0f),
+                    imageVector = upgradeIcon(upgrade.id),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(26.dp),
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = upgrade.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (owned > 0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.clicker_owned_badge, owned),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 Text(
-                    text = if (isFlushing) {
-                        stringResource(R.string.throne_flushing_label)
-                    } else {
-                        stringResource(R.string.throne_flush_cta)
-                    },
-                    style = MaterialTheme.typography.titleMedium,
+                    text = upgrade.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "$bonusLabel  •  +${upgrade.xpPerPurchase} XP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent,
+                )
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Button(
+                onClick = onBuy,
+                enabled = canAfford,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (upgrade.type == UpgradeType.AUTO_CLICKER) RoyalFlushBlue else GoldenPlunger,
+                    contentColor = Color.White,
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("buy_upgrade_${upgrade.id}"),
+            ) {
+                Text(
+                    text = ClickerCatalog.formatCompact(cost.toDouble()),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                    ),
                 )
             }
         }
     }
+}
+
+private fun upgradeIcon(id: String): ImageVector = when (id) {
+    "finger_grip" -> Icons.Filled.TouchApp
+    "leaky_faucet" -> Icons.Filled.WaterDrop
+    "rubber_duck_crew" -> Icons.Filled.Pets
+    "golden_plunger" -> Icons.Filled.Plumbing
+    "bidet_turbo" -> Icons.Filled.Bolt
+    "bathroom_choir" -> Icons.Filled.MusicNote
+    "royal_handle" -> Icons.Filled.Diamond
+    "porcelain_bot" -> Icons.Filled.PrecisionManufacturing
+    else -> Icons.Filled.Cyclone
 }
 
 @Composable
@@ -489,6 +799,17 @@ private fun ThroneThoughtCard(
     onNextThought: () -> Unit,
     onShare: () -> Unit,
 ) {
+    val infinite = rememberInfiniteTransition(label = "thought_spin")
+    val spin by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "spin",
+    )
+
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
@@ -499,7 +820,7 @@ private fun ThroneThoughtCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(18.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -510,7 +831,7 @@ private fun ThroneThoughtCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.secondary),
                     ) {
@@ -518,7 +839,7 @@ private fun ThroneThoughtCard(
                             imageVector = Icons.Outlined.Lightbulb,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSecondary,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
@@ -529,7 +850,7 @@ private fun ThroneThoughtCard(
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Text(
-                            text = "Absurdity Rating: $stupidityScore/100",
+                            text = "Absurdity: $stupidityScore/100",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
                         )
@@ -547,14 +868,14 @@ private fun ThroneThoughtCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             AnimatedContent(
                 targetState = thoughtText,
                 transitionSpec = {
-                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.94f, animationSpec = tween(240)))
-                        .togetherWith(fadeOut(tween(150)))
+                    (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.94f, animationSpec = tween(220)))
+                        .togetherWith(fadeOut(tween(140)))
                 },
                 label = "thought_transition",
             ) { text ->
@@ -567,7 +888,7 @@ private fun ThroneThoughtCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             FilledTonalButton(
                 onClick = onNextThought,
@@ -581,11 +902,17 @@ private fun ThroneThoughtCard(
                 Icon(
                     imageVector = Icons.Filled.Cyclone,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(if (isFlushing) spin else 0f),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.throne_thought_next),
+                    text = if (isFlushing) {
+                        stringResource(R.string.throne_flushing_label)
+                    } else {
+                        stringResource(R.string.throne_thought_next)
+                    },
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -616,7 +943,7 @@ private fun NumbLegsTimerCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(18.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -626,9 +953,9 @@ private fun NumbLegsTimerCard(
                     imageVector = Icons.Filled.Timer,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.throne_timer_title),
                     style = MaterialTheme.typography.titleLarge,
@@ -636,7 +963,7 @@ private fun NumbLegsTimerCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -645,7 +972,7 @@ private fun NumbLegsTimerCard(
             ) {
                 Text(
                     text = formatted,
-                    style = MaterialTheme.typography.displayLarge.copy(
+                    style = MaterialTheme.typography.displaySmall.copy(
                         fontFamily = JetBrainsMonoFontFamily,
                     ),
                     color = if (timerSeconds >= 300) {
@@ -657,7 +984,9 @@ private fun NumbLegsTimerCard(
                 Surface(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 14.dp),
                 ) {
                     Text(
                         text = milestone,
@@ -670,10 +999,10 @@ private fun NumbLegsTimerCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Button(

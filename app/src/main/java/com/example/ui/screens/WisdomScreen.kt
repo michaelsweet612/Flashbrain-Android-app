@@ -1,16 +1,20 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,16 +29,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.EmojiObjects
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwipeDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -48,41 +57,55 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.ClickerCatalog
 import com.example.data.FlushBrainContent
 import com.example.data.ToiletWisdom
 import com.example.data.WisdomCategory
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.RubberDuckCoral
 import com.example.viewmodel.TpChallengeState
 import java.util.Locale
 
 @Composable
 fun WisdomScreen(
     selectedCategory: WisdomCategory,
+    favoriteIds: Set<String>,
     revealedRiddleIds: Set<String>,
     tpChallenge: TpChallengeState,
+    bestTpSeconds: Float?,
     hapticsEnabled: Boolean,
     onSelectCategory: (WisdomCategory) -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onToggleRiddle: (String) -> Unit,
+    onSelectTpTarget: (Int) -> Unit,
     onPullTpSheet: () -> Unit,
     onResetTp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val filteredItems = remember(selectedCategory) {
-        if (selectedCategory == WisdomCategory.ALL) {
-            FlushBrainContent.wisdomLibrary
-        } else {
-            FlushBrainContent.wisdomLibrary.filter { it.category == selectedCategory }
+    val filteredItems = remember(selectedCategory, favoriteIds) {
+        when (selectedCategory) {
+            WisdomCategory.ALL -> FlushBrainContent.wisdomLibrary
+            WisdomCategory.SAVED -> FlushBrainContent.wisdomLibrary.filter { it.id in favoriteIds }
+            else -> FlushBrainContent.wisdomLibrary.filter { it.category == selectedCategory }
         }
     }
 
@@ -91,9 +114,15 @@ fun WisdomScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item(key = "wisdom_hero") {
+            WisdomScrollHeroCard(savedCount = favoriteIds.size)
+        }
+
         item(key = "tp_mini_game") {
             ToiletPaperChallengeCard(
                 state = tpChallenge,
+                bestSeconds = bestTpSeconds,
+                onSelectTarget = onSelectTpTarget,
                 onPullSheet = {
                     if (hapticsEnabled) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -104,21 +133,6 @@ fun WisdomScreen(
             )
         }
 
-        item(key = "wisdom_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.wisdom_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = stringResource(R.string.wisdom_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
         item(key = "category_chips") {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -127,12 +141,17 @@ fun WisdomScreen(
                     .horizontalScroll(rememberScrollState()),
             ) {
                 WisdomCategory.entries.forEach { category ->
+                    val label = if (category == WisdomCategory.SAVED && favoriteIds.isNotEmpty()) {
+                        "${category.label} (${favoriteIds.size})"
+                    } else {
+                        category.label
+                    }
                     FilterChip(
                         selected = selectedCategory == category,
                         onClick = { onSelectCategory(category) },
                         label = {
                             Text(
-                                text = category.label,
+                                text = label,
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         },
@@ -144,16 +163,122 @@ fun WisdomScreen(
             }
         }
 
-        items(filteredItems, key = { it.id }) { item ->
-            WisdomItemCard(
-                item = item,
-                isRevealed = item.id in revealedRiddleIds,
-                onToggleReveal = { onToggleRiddle(item.id) },
-            )
+        if (filteredItems.isEmpty() && selectedCategory == WisdomCategory.SAVED) {
+            item(key = "empty_saved") {
+                Card(
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.BookmarkBorder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.wisdom_empty_saved),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        } else {
+            items(filteredItems, key = { it.id }) { item ->
+                WisdomItemCard(
+                    item = item,
+                    isFavorite = item.id in favoriteIds,
+                    isRevealed = item.id in revealedRiddleIds,
+                    onToggleFavorite = { onToggleFavorite(item.id) },
+                    onToggleReveal = { onToggleRiddle(item.id) },
+                    onShare = {
+                        val shareBody = if (item.punchline != null) {
+                            "${item.prompt}\n— ${item.punchline} (via FlushBrain)"
+                        } else {
+                            "\"${item.prompt}\" (via FlushBrain)"
+                        }
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareBody)
+                        }
+                        context.startActivity(Intent.createChooser(intent, null))
+                    },
+                )
+            }
         }
 
         item(key = "wisdom_bottom_spacer") {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+    }
+}
+
+@Composable
+private fun WisdomScrollHeroCard(savedCount: Int) {
+    val previewPainter = if (LocalInspectionMode.current) {
+        painterResource(R.drawable.img_wisdom_scroll_1798573271873)
+    } else {
+        null
+    }
+
+    Card(
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f),
+        ) {
+            AsyncImage(
+                model = R.drawable.img_wisdom_scroll_1798573271873,
+                contentDescription = stringResource(R.string.cd_wisdom_scroll),
+                placeholder = previewPainter,
+                error = previewPainter,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.18f),
+                                Color.Black.copy(alpha = 0.78f),
+                            )
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.wisdom_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.White,
+                )
+                Text(
+                    text = "${FlushBrainContent.wisdomLibrary.size} absurd gems • $savedCount saved",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                )
+            }
         }
     }
 }
@@ -161,11 +286,14 @@ fun WisdomScreen(
 @Composable
 private fun ToiletPaperChallengeCard(
     state: TpChallengeState,
+    bestSeconds: Float?,
+    onSelectTarget: (Int) -> Unit,
     onPullSheet: () -> Unit,
     onReset: () -> Unit,
 ) {
     val progress = state.sheetsUnrolled.toFloat() / state.targetSheets.toFloat()
     val elapsedSec = state.elapsedTenths / 10f
+    val speedPerSec = if (elapsedSec > 0.2f) state.sheetsUnrolled / elapsedSec else 0f
     val paperTint = MaterialTheme.colorScheme.surface
     val rollCoreTint = MaterialTheme.colorScheme.outlineVariant
     val dashColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
@@ -199,35 +327,68 @@ private fun ToiletPaperChallengeCard(
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                     )
                 }
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = CircleShape,
-                ) {
-                    Text(
-                        text = String.format(Locale.US, "%.1fs", elapsedSec),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = JetBrainsMonoFontFamily,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                Column(horizontalAlignment = Alignment.End) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "%.1fs", elapsedSec),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = JetBrainsMonoFontFamily,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                    if (speedPerSec > 0f) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.wisdom_tp_speed, speedPerSec),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Roll Size Selector (25 / 50 / 100)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                listOf(25 to "25 Sprint", 50 to "50 Classic", 100 to "100 Mega").forEach { (qty, label) ->
+                    FilterChip(
+                        selected = state.targetSheets == qty,
+                        onClick = { onSelectTarget(qty) },
+                        enabled = !state.isActive,
+                        label = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("tp_target_$qty"),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Animated Toilet Paper Roll Graphic
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(92.dp)
+                    .height(86.dp)
             ) {
                 val rollWidth = (size.width * 0.42f).coerceAtMost(180.dp.toPx())
                 val rollX = (size.width - rollWidth) / 2f
                 val shrink = (1f - progress * 0.55f).coerceIn(0.45f, 1f)
-                val rollHeight = 36.dp.toPx() * shrink
+                val rollHeight = 34.dp.toPx() * shrink
 
-                // Hanging paper sheet with perforation dashes
                 val sheetTop = rollHeight * 0.65f
                 val sheetHeight = size.height - sheetTop
                 drawRoundRect(
@@ -247,7 +408,6 @@ private fun ToiletPaperChallengeCard(
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f)),
                 )
 
-                // Top toilet paper cylinder
                 drawRoundRect(
                     color = Color.White,
                     topLeft = Offset(rollX, 4.dp.toPx()),
@@ -255,7 +415,6 @@ private fun ToiletPaperChallengeCard(
                     cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
                 )
 
-                // Cardboard inner core circle on right end
                 drawCircle(
                     color = rollCoreTint,
                     radius = (rollHeight * 0.3f).coerceAtLeast(5.dp.toPx()),
@@ -263,7 +422,7 @@ private fun ToiletPaperChallengeCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -272,7 +431,7 @@ private fun ToiletPaperChallengeCard(
             ) {
                 Text(
                     text = if (state.isFinished) {
-                        stringResource(R.string.wisdom_tp_complete, elapsedSec)
+                        "${stringResource(R.string.wisdom_tp_complete, elapsedSec, state.lastRewardXp)} • +${ClickerCatalog.formatCompact(state.lastRewardFlushes.toDouble())} Flushes"
                     } else {
                         stringResource(
                             R.string.wisdom_tp_sheets,
@@ -282,8 +441,9 @@ private fun ToiletPaperChallengeCard(
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
                 )
-                state.bestSeconds?.let { best ->
+                bestSeconds?.let { best ->
                     Text(
                         text = stringResource(R.string.wisdom_tp_best, best),
                         style = MaterialTheme.typography.labelSmall,
@@ -357,27 +517,30 @@ private fun ToiletPaperChallengeCard(
 @Composable
 private fun WisdomItemCard(
     item: ToiletWisdom,
+    isFavorite: Boolean,
     isRevealed: Boolean,
+    onToggleFavorite: () -> Unit,
     onToggleReveal: () -> Unit,
+    onShare: () -> Unit,
 ) {
     val isRiddle = item.punchline != null
     val icon = when (item.category) {
         WisdomCategory.BRAIN_MELTER -> Icons.Filled.EmojiObjects
         WisdomCategory.REAL_FACT -> Icons.Filled.Science
         WisdomCategory.BAD_RIDDLE -> Icons.Filled.HelpOutline
-        WisdomCategory.ALL -> Icons.Filled.AutoAwesome
+        else -> Icons.Filled.AutoAwesome
     }
     val badgeBg = when (item.category) {
         WisdomCategory.BRAIN_MELTER -> MaterialTheme.colorScheme.secondaryContainer
         WisdomCategory.REAL_FACT -> MaterialTheme.colorScheme.primaryContainer
         WisdomCategory.BAD_RIDDLE -> MaterialTheme.colorScheme.tertiaryContainer
-        WisdomCategory.ALL -> MaterialTheme.colorScheme.surfaceVariant
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val badgeFg = when (item.category) {
         WisdomCategory.BRAIN_MELTER -> MaterialTheme.colorScheme.onSecondaryContainer
         WisdomCategory.REAL_FACT -> MaterialTheme.colorScheme.onPrimaryContainer
         WisdomCategory.BAD_RIDDLE -> MaterialTheme.colorScheme.onTertiaryContainer
-        WisdomCategory.ALL -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Card(
@@ -396,7 +559,7 @@ private fun WisdomItemCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -425,14 +588,31 @@ private fun WisdomItemCard(
                         )
                     }
                 }
-                Text(
-                    text = "IQ Drain ${item.stupidityScore}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier.testTag("wisdom_fav_${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = stringResource(R.string.cd_favorite_wisdom),
+                            tint = if (isFavorite) RubberDuckCoral else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier.testTag("wisdom_share_${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = stringResource(R.string.cd_share_thought),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = item.prompt,
