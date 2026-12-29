@@ -1,0 +1,6 @@
+{
+  "name": "FlushBrain",
+  "description": "A silly toilet companion featuring a Stupidity-o-Meter, absurd Throne Thoughts, a trick-question Toilet IQ quiz, a synthesized loo soundboard, and a toilet paper unroll mini-game.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
