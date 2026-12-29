@@ -151,6 +151,22 @@ object FlushBrainContent {
         )
     }
 
+    fun minXpForLevel(targetLevel: Int): Int {
+        val clamped = targetLevel.coerceAtLeast(1)
+        val topTier = levelTiers.last()
+        if (clamped <= topTier.level) {
+            return levelTiers.firstOrNull { it.level == clamped }?.minXp ?: 0
+        }
+        val extraLevels = clamped - topTier.level
+        return topTier.minXp + (extraLevels * 450)
+    }
+
+    fun xpToAdvanceLevels(currentXp: Int, levelsToSkip: Int = 2): Int {
+        val current = levelProgressForXp(currentXp)
+        val targetMinXp = minXpForLevel(current.level + levelsToSkip.coerceAtLeast(1))
+        return (targetMinXp - currentXp.coerceAtLeast(0)).coerceAtLeast(1)
+    }
+
     val reminderPrompts = listOf(
         "Your Royal Throne Misses You!" to "Drop in for a fresh absurd thought, blast a sound effect, and earn +15 XP!",
         "Daily Brain-Drain Check-In" to "Ready to test your Toilet IQ? A 2-minute quiz pack is waiting for you.",

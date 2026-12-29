@@ -1,0 +1,78 @@
+{
+  "entities": {
+    "LeaderboardProfile": {
+      "title": "LeaderboardProfile",
+      "description": "Public player profile and live clicker rankings entry containing no PII.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner; matches the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player-chosen public nickname (2 to 24 characters)."
+        },
+        "motto": {
+          "type": "string",
+          "description": "Optional short comedy tagline shown on the leaderboard (0 to 80 characters)."
+        },
+        "avatarId": {
+          "type": "string",
+          "description": "Key of the selected preset avatar badge."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current FlushBrain player level."
+        },
+        "totalXp": {
+          "type": "integer",
+          "description": "Total cumulative XP earned."
+        },
+        "lifetimeFlushes": {
+          "type": "integer",
+          "description": "Total lifetime Flushes earned across taps and auto-clickers."
+        },
+        "bestToiletIq": {
+          "type": "integer",
+          "description": "Best Toilet IQ score achieved in trivia."
+        },
+        "listedOnBoard": {
+          "type": "boolean",
+          "description": "Whether this profile is publicly visible on the live leaderboard."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile or stats were last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "motto",
+        "avatarId",
+        "level",
+        "totalXp",
+        "lifetimeFlushes",
+        "bestToiletIq",
+        "listedOnBoard",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardProfile"
+      },
+      "description": "Owner-writable player profiles and clicker scores; readable by signed-in users when listedOnBoard is true."
+    }
+  }
+}

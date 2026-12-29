@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,15 +25,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Chair
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Chair
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,16 +65,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.data.ClickerCatalog
+import com.example.data.LeaderboardRepository
+import com.example.data.UserPreferencesRepository
 import com.example.ui.components.LevelUpCelebrationDialog
+import com.example.ui.components.ProfileEditorBottomSheet
+import com.example.ui.components.PullDownControlTray
 import com.example.ui.components.RemindersBottomSheet
+import com.example.ui.components.SettingsBottomSheet
+import com.example.ui.components.XpBoosterBottomSheet
+import com.example.ui.screens.LeaderboardScreen
 import com.example.ui.screens.QuizScreen
 import com.example.ui.screens.SoundboardScreen
 import com.example.ui.screens.ThroneScreen
@@ -81,6 +95,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MintTile
 import com.example.viewmodel.FlushBrainTab
 import com.example.viewmodel.FlushBrainViewModel
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
 
 private data class NavDestination(
@@ -120,17 +135,47 @@ private val navDestinations = listOf(
         unselectedIcon = Icons.Outlined.AutoStories,
         testTag = "nav_tab_wisdom",
     ),
+    NavDestination(
+        tab = FlushBrainTab.LEADERBOARD,
+        labelRes = R.string.nav_leaderboard,
+        selectedIcon = Icons.Filled.EmojiEvents,
+        unselectedIcon = Icons.Outlined.EmojiEvents,
+        testTag = "nav_tab_leaderboard",
+    ),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FlushBrainApp(
-    viewModel: FlushBrainViewModel = viewModel(),
+    currentUserId: String,
+    accountEmail: String?,
+    suggestedDisplayName: String,
 ) {
+    val viewModel: FlushBrainViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                FlushBrainViewModel(
+                    appContext = app.applicationContext,
+                    prefsRepo = UserPreferencesRepository(app.applicationContext),
+                    leaderboardRepo = LeaderboardRepository(db),
+                    currentUserId = currentUserId,
+                    suggestedDisplayName = suggestedDisplayName,
+                )
+            }
+        },
+    )
+
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val leaderboardState by viewModel.leaderboardState.collectAsStateWithLifecycle()
+    val myProfile by viewModel.myProfile.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // Persist clicker balance & timestamp whenever the app goes to background
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
@@ -181,6 +226,8 @@ fun FlushBrainApp(
                                 text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Surface(
                                 color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -233,24 +280,6 @@ fun FlushBrainApp(
                             )
                         }
                         IconButton(
-                            onClick = viewModel::toggleHaptics,
-                            modifier = Modifier.testTag("toggle_haptics_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Vibration,
-                                contentDescription = if (uiState.preferences.hapticsEnabled) {
-                                    stringResource(R.string.action_haptics_on)
-                                } else {
-                                    stringResource(R.string.action_haptics_off)
-                                },
-                                tint = if (uiState.preferences.hapticsEnabled) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                },
-                            )
-                        }
-                        IconButton(
                             onClick = viewModel::toggleSound,
                             modifier = Modifier.testTag("toggle_sound_button"),
                         ) {
@@ -270,6 +299,16 @@ fun FlushBrainApp(
                                 } else {
                                     MaterialTheme.colorScheme.error
                                 },
+                            )
+                        }
+                        IconButton(
+                            onClick = viewModel::openSettingsSheet,
+                            modifier = Modifier.testTag("top_settings_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = stringResource(R.string.action_settings),
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                     },
@@ -297,7 +336,10 @@ fun FlushBrainApp(
                                 label = {
                                     Text(
                                         text = stringResource(dest.labelRes),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 modifier = Modifier.testTag(dest.testTag),
@@ -333,6 +375,8 @@ fun FlushBrainApp(
                                         Text(
                                             text = stringResource(dest.labelRes),
                                             style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     modifier = Modifier.testTag(dest.testTag),
@@ -342,71 +386,113 @@ fun FlushBrainApp(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
 
-                    Box(
-                        contentAlignment = Alignment.TopCenter,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        val screenModifier = Modifier.widthIn(max = 680.dp)
-                        when (uiState.selectedTab) {
-                            FlushBrainTab.THRONE -> ThroneScreen(
-                                uiState = uiState,
-                                onTapClicker = viewModel::tapToiletClicker,
-                                onBuyUpgrade = viewModel::buyUpgrade,
-                                onSelectUpgradeFilter = viewModel::selectUpgradeFilter,
-                                onPullFlushThought = viewModel::pullFlushForThought,
-                                onToggleTimer = viewModel::toggleThroneTimer,
-                                onResetTimer = viewModel::resetThroneTimer,
-                                onOpenReminders = viewModel::openRemindersSheet,
-                                onDismissOfflineBanner = viewModel::dismissOfflineBanner,
-                                modifier = screenModifier,
-                            )
+                        // Interactive Pull-Down Tab for XP Booster, Profile, Settings, Reminders & Controls
+                        PullDownControlTray(
+                            uiState = uiState,
+                            myProfile = myProfile,
+                            onToggleExpanded = viewModel::togglePullDown,
+                            onSetExpanded = viewModel::setPullDownExpanded,
+                            onOpenXpBooster = viewModel::openXpBoosterSheet,
+                            onOpenProfile = viewModel::openProfileSheet,
+                            onOpenLeaderboard = { viewModel.selectTab(FlushBrainTab.LEADERBOARD) },
+                            onOpenSettings = viewModel::openSettingsSheet,
+                            onOpenReminders = viewModel::openRemindersSheet,
+                            onToggleSound = viewModel::toggleSound,
+                            onToggleHaptics = viewModel::toggleHaptics,
+                            onPullFlushThought = viewModel::pullFlushForThought,
+                            onSyncScore = { viewModel.syncScoreToLeaderboard(silent = false) },
+                            modifier = Modifier.widthIn(max = 680.dp),
+                        )
 
-                            FlushBrainTab.QUIZ -> QuizScreen(
-                                quizStage = uiState.quizStage,
-                                completedPackIds = uiState.preferences.completedQuizPackIds,
-                                quizzesCompleted = uiState.preferences.quizzesCompleted,
-                                bestToiletIq = uiState.preferences.bestToiletIq,
-                                hapticsEnabled = uiState.preferences.hapticsEnabled,
-                                onStartPack = viewModel::startQuizPack,
-                                onSelectOption = viewModel::submitQuizAnswer,
-                                onNextQuestion = viewModel::advanceQuizQuestion,
-                                onExitToPacks = viewModel::exitQuizToPackSelection,
-                                modifier = screenModifier,
-                            )
+                        Box(
+                            contentAlignment = Alignment.TopCenter,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .weight(1f),
+                        ) {
+                            val screenModifier = Modifier.widthIn(max = 680.dp)
+                            when (uiState.selectedTab) {
+                                FlushBrainTab.THRONE -> ThroneScreen(
+                                    uiState = uiState,
+                                    onTapClicker = viewModel::tapToiletClicker,
+                                    onBuyUpgrade = viewModel::buyUpgrade,
+                                    onSelectUpgradeFilter = viewModel::selectUpgradeFilter,
+                                    onPullFlushThought = viewModel::pullFlushForThought,
+                                    onToggleTimer = viewModel::toggleThroneTimer,
+                                    onResetTimer = viewModel::resetThroneTimer,
+                                    onOpenReminders = viewModel::openRemindersSheet,
+                                    onOpenXpBooster = viewModel::openXpBoosterSheet,
+                                    onDismissOfflineBanner = viewModel::dismissOfflineBanner,
+                                    modifier = screenModifier,
+                                )
 
-                            FlushBrainTab.SOUNDFX -> SoundboardScreen(
-                                activeSound = uiState.activeSound,
-                                soundPulseToken = uiState.soundPulseToken,
-                                soundEnabled = uiState.preferences.soundEnabled,
-                                hapticsEnabled = uiState.preferences.hapticsEnabled,
-                                isChaosRunning = uiState.isChaosRunning,
-                                isRecordingMix = uiState.isRecordingMix,
-                                customMixSlots = uiState.customMixSlots,
-                                isPlayingCustomMix = uiState.isPlayingCustomMix,
-                                onTriggerSound = { viewModel.triggerSoundPad(it) },
-                                onTriggerChaos = viewModel::triggerChaosCombo,
-                                onTriggerMystery = viewModel::triggerMysterySound,
-                                onToggleRecordMix = viewModel::toggleRecordCustomMix,
-                                onPlayCustomMix = viewModel::playCustomMix,
-                                onClearCustomMix = viewModel::clearCustomMix,
-                                modifier = screenModifier,
-                            )
+                                FlushBrainTab.QUIZ -> QuizScreen(
+                                    quizStage = uiState.quizStage,
+                                    completedPackIds = uiState.preferences.completedQuizPackIds,
+                                    quizzesCompleted = uiState.preferences.quizzesCompleted,
+                                    bestToiletIq = uiState.preferences.bestToiletIq,
+                                    hapticsEnabled = uiState.preferences.hapticsEnabled,
+                                    onStartPack = viewModel::startQuizPack,
+                                    onSelectOption = viewModel::submitQuizAnswer,
+                                    onNextQuestion = viewModel::advanceQuizQuestion,
+                                    onExitToPacks = viewModel::exitQuizToPackSelection,
+                                    modifier = screenModifier,
+                                )
 
-                            FlushBrainTab.WISDOM -> WisdomScreen(
-                                selectedCategory = uiState.selectedWisdomCategory,
-                                favoriteIds = uiState.preferences.favoriteWisdomIds,
-                                revealedRiddleIds = uiState.revealedRiddleIds,
-                                tpChallenge = uiState.tpChallenge,
-                                bestTpSeconds = uiState.preferences.bestTpSeconds,
-                                hapticsEnabled = uiState.preferences.hapticsEnabled,
-                                onSelectCategory = viewModel::selectWisdomCategory,
-                                onToggleFavorite = viewModel::toggleFavoriteWisdom,
-                                onToggleRiddle = viewModel::toggleRiddleReveal,
-                                onSelectTpTarget = viewModel::setTpTargetSheets,
-                                onPullTpSheet = viewModel::pullToiletPaperSheet,
-                                onResetTp = viewModel::resetTpChallenge,
-                                modifier = screenModifier,
-                            )
+                                FlushBrainTab.SOUNDFX -> SoundboardScreen(
+                                    activeSound = uiState.activeSound,
+                                    soundPulseToken = uiState.soundPulseToken,
+                                    soundEnabled = uiState.preferences.soundEnabled,
+                                    hapticsEnabled = uiState.preferences.hapticsEnabled,
+                                    isChaosRunning = uiState.isChaosRunning,
+                                    isRecordingMix = uiState.isRecordingMix,
+                                    customMixSlots = uiState.customMixSlots,
+                                    isPlayingCustomMix = uiState.isPlayingCustomMix,
+                                    onTriggerSound = { viewModel.triggerSoundPad(it) },
+                                    onTriggerChaos = viewModel::triggerChaosCombo,
+                                    onTriggerMystery = viewModel::triggerMysterySound,
+                                    onToggleRecordMix = viewModel::toggleRecordCustomMix,
+                                    onPlayCustomMix = viewModel::playCustomMix,
+                                    onClearCustomMix = viewModel::clearCustomMix,
+                                    modifier = screenModifier,
+                                )
+
+                                FlushBrainTab.WISDOM -> WisdomScreen(
+                                    selectedCategory = uiState.selectedWisdomCategory,
+                                    favoriteIds = uiState.preferences.favoriteWisdomIds,
+                                    revealedRiddleIds = uiState.revealedRiddleIds,
+                                    tpChallenge = uiState.tpChallenge,
+                                    bestTpSeconds = uiState.preferences.bestTpSeconds,
+                                    hapticsEnabled = uiState.preferences.hapticsEnabled,
+                                    onSelectCategory = viewModel::selectWisdomCategory,
+                                    onToggleFavorite = viewModel::toggleFavoriteWisdom,
+                                    onToggleRiddle = viewModel::toggleRiddleReveal,
+                                    onSelectTpTarget = viewModel::setTpTargetSheets,
+                                    onPullTpSheet = viewModel::pullToiletPaperSheet,
+                                    onResetTp = viewModel::resetTpChallenge,
+                                    modifier = screenModifier,
+                                )
+
+                                FlushBrainTab.LEADERBOARD -> LeaderboardScreen(
+                                    currentUserId = currentUserId,
+                                    leaderboardState = leaderboardState,
+                                    myProfile = myProfile,
+                                    selectedSort = uiState.leaderboardSort,
+                                    currentLevel = uiState.levelProgress.level,
+                                    currentTotalXp = uiState.totalXp,
+                                    currentLifetimeFlushes = uiState.lifetimeFlushes,
+                                    isSyncingScore = uiState.isSyncingScore,
+                                    statusMessage = uiState.profileStatusMessage,
+                                    onSelectSort = viewModel::selectLeaderboardSort,
+                                    onOpenProfileEditor = viewModel::openProfileSheet,
+                                    onSyncScore = { viewModel.syncScoreToLeaderboard(silent = false) },
+                                    modifier = screenModifier,
+                                )
+                            }
                         }
                     }
                 }
@@ -418,7 +504,7 @@ fun FlushBrainApp(
                     exit = fadeOut() + slideOutVertically { -it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 6.dp),
+                        .padding(top = 56.dp),
                 ) {
                     Surface(
                         color = GoldenPlunger,
@@ -455,6 +541,58 @@ fun FlushBrainApp(
             LevelUpCelebrationDialog(
                 celebration = celebration,
                 onDismiss = viewModel::dismissLevelUpCelebration,
+            )
+        }
+
+        // Slow XP Booster Clicker Sheet
+        if (uiState.showXpBoosterSheet) {
+            XpBoosterBottomSheet(
+                flushes = uiState.flushes,
+                levelProgress = uiState.levelProgress,
+                autoXpLevel = uiState.autoXpLevel,
+                nextAutoXpCost = uiState.nextAutoXpCost,
+                xpBoosterTaps = uiState.xpBoosterTaps,
+                xpTapPopups = uiState.xpTapPopups,
+                hapticsEnabled = uiState.preferences.hapticsEnabled,
+                onTapXp = viewModel::tapXpBooster,
+                onBuyAutoXp = viewModel::buyAutoXpUpgrade,
+                onBuyLevelSkip = viewModel::buyLevelSkip,
+                onDismiss = viewModel::closeXpBoosterSheet,
+            )
+        }
+
+        // Settings & Permissions Sheet (with App Version)
+        if (uiState.showSettingsSheet) {
+            SettingsBottomSheet(
+                remindersEnabled = uiState.preferences.remindersEnabled,
+                soundEnabled = uiState.preferences.soundEnabled,
+                hapticsEnabled = uiState.preferences.hapticsEnabled,
+                myProfile = myProfile,
+                accountEmail = accountEmail,
+                statusMessage = uiState.reminderStatusMessage,
+                onSetRemindersEnabled = viewModel::setRemindersEnabled,
+                onTurnOffAllNotifications = viewModel::turnOffAllNotifications,
+                onToggleSound = viewModel::toggleSound,
+                onToggleHaptics = viewModel::toggleHaptics,
+                onOpenProfileEditor = viewModel::openProfileSheet,
+                onOpenRemindersSchedule = viewModel::openRemindersSheet,
+                onPermissionDenied = viewModel::onNotificationPermissionDenied,
+                onDismiss = viewModel::closeSettingsSheet,
+            )
+        }
+
+        // Profile Creator / Editor Sheet
+        if (uiState.showProfileSheet) {
+            ProfileEditorBottomSheet(
+                existingProfile = myProfile,
+                suggestedName = suggestedDisplayName,
+                currentLevel = uiState.levelProgress.level,
+                currentTotalXp = uiState.totalXp,
+                currentLifetimeFlushes = uiState.lifetimeFlushes,
+                isSaving = uiState.isSavingProfile,
+                statusMessage = uiState.profileStatusMessage,
+                onSave = viewModel::saveUserProfile,
+                onDismiss = viewModel::closeProfileSheet,
             )
         }
 

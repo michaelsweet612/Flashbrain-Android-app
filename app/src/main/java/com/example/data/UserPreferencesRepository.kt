@@ -30,6 +30,8 @@ data class UserPreferences(
     val upgradeCounts: Map<String, Int> = emptyMap(),
     val lastActiveEpochMs: Long = 0L,
     val totalXp: Int = 0,
+    val autoXpLevel: Int = 0,
+    val xpBoosterTaps: Int = 0,
     val quizzesCompleted: Int = 0,
     val bestToiletIq: Int = 0,
     val completedQuizPackIds: Set<String> = emptySet(),
@@ -49,6 +51,8 @@ class UserPreferencesRepository(private val context: Context) {
         val UPGRADE_COUNTS = stringPreferencesKey("upgrade_counts_csv")
         val LAST_ACTIVE_EPOCH_MS = longPreferencesKey("last_active_epoch_ms")
         val TOTAL_XP = intPreferencesKey("total_xp")
+        val AUTO_XP_LEVEL = intPreferencesKey("auto_xp_level")
+        val XP_BOOSTER_TAPS = intPreferencesKey("xp_booster_taps")
         val QUIZZES_COMPLETED = intPreferencesKey("quizzes_completed")
         val BEST_TOILET_IQ = intPreferencesKey("best_toilet_iq")
         val COMPLETED_QUIZ_PACKS = stringSetPreferencesKey("completed_quiz_packs")
@@ -70,6 +74,8 @@ class UserPreferencesRepository(private val context: Context) {
             upgradeCounts = decodeCounts(prefs[Keys.UPGRADE_COUNTS]),
             lastActiveEpochMs = prefs[Keys.LAST_ACTIVE_EPOCH_MS] ?: 0L,
             totalXp = prefs[Keys.TOTAL_XP] ?: 0,
+            autoXpLevel = prefs[Keys.AUTO_XP_LEVEL] ?: 0,
+            xpBoosterTaps = prefs[Keys.XP_BOOSTER_TAPS] ?: 0,
             quizzesCompleted = prefs[Keys.QUIZZES_COMPLETED] ?: 0,
             bestToiletIq = prefs[Keys.BEST_TOILET_IQ] ?: 0,
             completedQuizPackIds = prefs[Keys.COMPLETED_QUIZ_PACKS] ?: emptySet(),
@@ -99,6 +105,8 @@ class UserPreferencesRepository(private val context: Context) {
         totalTaps: Int,
         upgradeCounts: Map<String, Int>,
         totalXp: Int,
+        autoXpLevel: Int,
+        xpBoosterTaps: Int,
         nowEpochMs: Long,
     ) {
         context.flushBrainDataStore.edit { prefs ->
@@ -107,6 +115,8 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.TOTAL_TAPS] = totalTaps
             prefs[Keys.UPGRADE_COUNTS] = encodeCounts(upgradeCounts)
             prefs[Keys.TOTAL_XP] = totalXp
+            prefs[Keys.AUTO_XP_LEVEL] = autoXpLevel
+            prefs[Keys.XP_BOOSTER_TAPS] = xpBoosterTaps
             prefs[Keys.LAST_ACTIVE_EPOCH_MS] = nowEpochMs
         }
     }

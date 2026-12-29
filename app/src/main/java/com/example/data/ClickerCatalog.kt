@@ -167,4 +167,19 @@ object ClickerCatalog {
             else -> String.format(java.util.Locale.US, "%.1f", rate)
         }
     }
+
+    // Slow XP Booster Clicker economy:
+    // - Manual XP tap yields exactly +1 XP per click (very slow grind)
+    // - First Auto-XP upgrade costs 2,000 Flushes (2k) for +1 Auto XP/sec
+    // - Skipping +2 levels instantly costs 2,500,000 Flushes (2,500k)
+    const val XP_BOOSTER_TAP_AMOUNT = 1
+    const val AUTO_XP_BASE_COST = 2_000.0
+    const val AUTO_XP_COST_GROWTH = 1.9
+    const val LEVEL_SKIP_COST_FLUSHES = 2_500_000.0
+    const val LEVEL_SKIP_COUNT = 2
+
+    fun autoXpUpgradeCost(currentAutoXpLevel: Int): Long {
+        val owned = currentAutoXpLevel.coerceAtLeast(0)
+        return (AUTO_XP_BASE_COST * AUTO_XP_COST_GROWTH.pow(owned)).roundToLong().coerceAtLeast(2_000L)
+    }
 }

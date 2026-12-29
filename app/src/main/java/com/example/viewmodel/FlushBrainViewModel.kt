@@ -1,7 +1,8 @@
 package com.example.viewmodel
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.audio.LooSound
@@ -9,6 +10,9 @@ import com.example.audio.LooSoundSynthesizer
 import com.example.data.ClickerCatalog
 import com.example.data.ClickerUpgrade
 import com.example.data.FlushBrainContent
+import com.example.data.LeaderboardProfile
+import com.example.data.LeaderboardRepository
+import com.example.data.LeaderboardSort
 import com.example.data.LevelProgress
 import com.example.data.QuizPack
 import com.example.data.QuizQuestion
@@ -20,12 +24,18 @@ import com.example.data.UserPreferences
 import com.example.data.UserPreferencesRepository
 import com.example.data.WisdomCategory
 import com.example.notifications.ThroneNotificationManager
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -34,6 +44,13 @@ enum class FlushBrainTab {
     QUIZ,
     SOUNDFX,
     WISDOM,
+    LEADERBOARD,
+}
+
+sealed interface LeaderboardUiState {
+    data object Loading : LeaderboardUiState
+    data class Success(val profiles: List<LeaderboardProfile>) : LeaderboardUiState
+    data class Error(val message: String) : LeaderboardUiState
 }
 
 sealed interface QuizStage {
@@ -72,6 +89,7 @@ data class TpChallengeState(
 
 data class OfflineEarningsBanner(
     val flushesEarned: Long,
+    val xpEarned: Int,
     val awaySeconds: Long,
 )
 
@@ -101,6 +119,11 @@ data class FlushBrainUiState(
     val isFeverActive: Boolean = false,
     val tapPopups: List<TapFloatingPopup> = emptyList(),
     val offlineEarnings: OfflineEarningsBanner? = null,
+    // Slow XP Booster Clicker
+    val autoXpLevel: Int = 0,
+    val xpBoosterTaps: Int = 0,
+    val xpTapPopups: List<TapFloatingPopup> = emptyList(),
+    val showXpBoosterSheet: Boolean = false,
     // Level & XP
     val totalXp: Int = 0,
     val levelProgress: LevelProgress = FlushBrainContent.levelProgressForXp(0),
@@ -114,9 +137,16 @@ data class FlushBrainUiState(
     val currentThought: ToiletWisdom = FlushBrainContent.wisdomLibrary.first(),
     val timerSeconds: Int = 0,
     val isTimerRunning: Boolean = false,
-    // Reminders UI
+    // Pull-Down Tab, Settings, Profile, Reminders
+    val isPullDownExpanded: Boolean = false,
     val showRemindersSheet: Boolean = false,
+    val showSettingsSheet: Boolean = false,
+    val showProfileSheet: Boolean = false,
     val reminderStatusMessage: String? = null,
+    val profileStatusMessage: String? = null,
+    val isSavingProfile: Boolean = false,
+    val isSyncingScore: Boolean = false,
+    val leaderboardSort: LeaderboardSort = LeaderboardSort.XP,
     // Quiz
     val quizStage: QuizStage = QuizStage.PackSelection,
     // SoundFX & Custom Mixer
@@ -142,16 +172,57 @@ data class FlushBrainUiState(
 
     val flushesPerSecond: Double
         get() = ClickerCatalog.baseAutoPerSecond(upgradeCounts) * levelMultiplier
+
+    val nextAutoXpCost: Long
+        get() = ClickerCatalog.autoXpUpgradeCost(autoXpLevel)
 }
 
-class FlushBrainViewModel(application: Application) : AndroidViewModel(application) {
+class FlushBrainViewModel(
+    private val appContext: Context,
+    private val prefsRepo: UserPreferencesRepository,
+    private val leaderboardRepo: LeaderboardRepository,
+    val currentUserId: String,
+    val suggestedDisplayName: String,
+) : ViewModel() {
 
-    private val appContext = application.applicationContext
-    private val prefsRepo = UserPreferencesRepository(appContext)
     private val soundSynth = LooSoundSynthesizer()
 
     private val _uiState = MutableStateFlow(FlushBrainUiState())
     val uiState: StateFlow<FlushBrainUiState> = _uiState.asStateFlow()
+
+    val leaderboardState: StateFlow<LeaderboardUiState> =
+        leaderboardRepo.observePublicLeaderboard()
+            .map<List<LeaderboardProfile>, LeaderboardUiState> { LeaderboardUiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing leaderboard", rootError)
+                emit(LeaderboardUiState.Error(rootError.localizedMessage ?: "Failed to load leaderboard."))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = LeaderboardUiState.Loading,
+            )
+
+    val myProfile: StateFlow<LeaderboardProfile?> =
+        leaderboardRepo.observeMyProfile(currentUserId)
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                Log.w(TAG, "Error observing user profile", firestoreError ?: error)
+                emit(null)
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = null,
+            )
 
     private var timerJob: Job? = null
     private var flushAnimJob: Job? = null
@@ -164,6 +235,7 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
     private var thoughtCursor = 0
     private var popupSeq = 0L
     private var dirtyTicks = 0
+    private var autoXpFraction = 0.0
     private var numbLegsNotified = false
 
     init {
@@ -179,27 +251,32 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
             val ratePerSec = ClickerCatalog.baseAutoPerSecond(initial.upgradeCounts) *
                 ClickerCatalog.levelMultiplier(levelInfo.level)
 
-            // Calculate background / offline auto-click earnings (capped at 8 hours)
+            // Calculate background / offline auto-click & auto-XP earnings (capped at 8 hours)
             val nowMs = System.currentTimeMillis()
             var offlineBanner: OfflineEarningsBanner? = null
             var startingFlushes = initial.flushes
             var startingLifetime = initial.lifetimeFlushes
+            var startingXp = initial.totalXp
 
-            if (initial.lastActiveEpochMs > 0L && ratePerSec > 0.0) {
+            if (initial.lastActiveEpochMs > 0L && (ratePerSec > 0.0 || initial.autoXpLevel > 0)) {
                 val awaySec = ((nowMs - initial.lastActiveEpochMs) / 1000L).coerceIn(0L, 8L * 3600L)
                 if (awaySec >= 5L) {
-                    val earned = (ratePerSec * awaySec).toLong()
-                    if (earned > 0L) {
-                        startingFlushes += earned
-                        startingLifetime += earned
+                    val earnedFlushes = (ratePerSec * awaySec).toLong()
+                    val earnedXp = (initial.autoXpLevel.toLong() * awaySec).coerceAtMost(50_000L).toInt()
+                    if (earnedFlushes > 0L || earnedXp > 0) {
+                        startingFlushes += earnedFlushes
+                        startingLifetime += earnedFlushes
+                        startingXp += earnedXp
                         offlineBanner = OfflineEarningsBanner(
-                            flushesEarned = earned,
+                            flushesEarned = earnedFlushes,
+                            xpEarned = earnedXp,
                             awaySeconds = awaySec,
                         )
                     }
                 }
             }
 
+            val finalLevelInfo = FlushBrainContent.levelProgressForXp(startingXp)
             _uiState.update {
                 it.copy(
                     preferences = initial,
@@ -207,8 +284,10 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
                     lifetimeFlushes = startingLifetime,
                     totalTaps = initial.totalTaps,
                     upgradeCounts = initial.upgradeCounts,
-                    totalXp = initial.totalXp,
-                    levelProgress = levelInfo,
+                    totalXp = startingXp,
+                    autoXpLevel = initial.autoXpLevel,
+                    xpBoosterTaps = initial.xpBoosterTaps,
+                    levelProgress = finalLevelInfo,
                     offlineEarnings = offlineBanner,
                 )
             }
@@ -217,7 +296,6 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
                 persistClickerSnapshot()
             }
 
-            // Continue observing toggles / favorites / quiz bests
             prefsRepo.preferencesFlow.collect { prefs ->
                 _uiState.update { it.copy(preferences = prefs) }
             }
@@ -231,6 +309,7 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
                 delay(100L) // 10 Hz smooth counter tick
                 val state = _uiState.value
                 val perSec = state.flushesPerSecond
+                val autoXpRate = state.autoXpLevel
                 val decayFever = if (!state.isFeverActive && state.feverCharge > 0f) {
                     (state.feverCharge - 0.008f).coerceAtLeast(0f)
                 } else {
@@ -251,7 +330,17 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update { it.copy(feverCharge = decayFever) }
                 }
 
-                if (dirtyTicks >= 20) { // Persist every ~2s when earning
+                if (autoXpRate > 0) {
+                    autoXpFraction += autoXpRate * 0.1
+                    if (autoXpFraction >= 1.0) {
+                        val gainedXp = autoXpFraction.toInt()
+                        autoXpFraction -= gainedXp
+                        awardXp(gainedXp, showPopup = false)
+                        dirtyTicks++
+                    }
+                }
+
+                if (dirtyTicks >= 20) {
                     dirtyTicks = 0
                     persistClickerSnapshot()
                 }
@@ -260,7 +349,204 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectTab(tab: FlushBrainTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
+        _uiState.update { it.copy(selectedTab = tab, isPullDownExpanded = false) }
+    }
+
+    // Pull-Down Tab Controls
+    fun togglePullDown() {
+        _uiState.update { it.copy(isPullDownExpanded = !it.isPullDownExpanded) }
+    }
+
+    fun setPullDownExpanded(expanded: Boolean) {
+        _uiState.update { it.copy(isPullDownExpanded = expanded) }
+    }
+
+    // XP Booster Controls
+    fun openXpBoosterSheet() {
+        _uiState.update { it.copy(showXpBoosterSheet = true, isPullDownExpanded = false) }
+    }
+
+    fun closeXpBoosterSheet() {
+        _uiState.update { it.copy(showXpBoosterSheet = false) }
+    }
+
+    fun tapXpBooster() {
+        playSoundIfEnabled(LooSound.BUBBLE_BLOOP)
+        val popupId = ++popupSeq
+        val bias = ((popupId % 7).toFloat() - 3f) / 4f
+        val newPopup = TapFloatingPopup(
+            id = popupId,
+            text = "+${ClickerCatalog.XP_BOOSTER_TAP_AMOUNT} XP",
+            horizontalBias = bias,
+        )
+        _uiState.update { s ->
+            s.copy(
+                xpBoosterTaps = s.xpBoosterTaps + 1,
+                xpTapPopups = (s.xpTapPopups + newPopup).takeLast(6),
+            )
+        }
+        awardXp(ClickerCatalog.XP_BOOSTER_TAP_AMOUNT, showPopup = false)
+        dirtyTicks += 4
+
+        viewModelScope.launch {
+            delay(700L)
+            _uiState.update { s -> s.copy(xpTapPopups = s.xpTapPopups.filterNot { it.id == popupId }) }
+        }
+    }
+
+    fun buyAutoXpUpgrade() {
+        val state = _uiState.value
+        val cost = state.nextAutoXpCost
+        if (state.flushes < cost) return
+
+        playSoundIfEnabled(LooSound.ROYAL_FANFARE)
+        _uiState.update { s ->
+            s.copy(
+                flushes = (s.flushes - cost).coerceAtLeast(0.0),
+                autoXpLevel = s.autoXpLevel + 1,
+            )
+        }
+        persistClickerSnapshot()
+    }
+
+    fun buyLevelSkip() {
+        val state = _uiState.value
+        val cost = ClickerCatalog.LEVEL_SKIP_COST_FLUSHES
+        if (state.flushes < cost) return
+
+        val xpNeeded = FlushBrainContent.xpToAdvanceLevels(
+            currentXp = state.totalXp,
+            levelsToSkip = ClickerCatalog.LEVEL_SKIP_COUNT,
+        )
+        _uiState.update { s ->
+            s.copy(flushes = (s.flushes - cost).coerceAtLeast(0.0))
+        }
+        awardXp(xpNeeded, showPopup = true)
+        persistClickerSnapshot()
+    }
+
+    // Settings & Profile Sheets
+    fun openSettingsSheet() {
+        _uiState.update { it.copy(showSettingsSheet = true, isPullDownExpanded = false) }
+    }
+
+    fun closeSettingsSheet() {
+        _uiState.update { it.copy(showSettingsSheet = false) }
+    }
+
+    fun openProfileSheet() {
+        _uiState.update {
+            it.copy(
+                showProfileSheet = true,
+                isPullDownExpanded = false,
+                profileStatusMessage = null,
+            )
+        }
+    }
+
+    fun closeProfileSheet() {
+        _uiState.update { it.copy(showProfileSheet = false, profileStatusMessage = null) }
+    }
+
+    fun selectLeaderboardSort(sort: LeaderboardSort) {
+        _uiState.update { it.copy(leaderboardSort = sort) }
+    }
+
+    fun saveUserProfile(
+        displayName: String,
+        motto: String,
+        avatarId: String,
+        listedOnBoard: Boolean,
+    ) {
+        val cleanName = displayName.trim()
+        if (cleanName.length < 2) {
+            _uiState.update {
+                it.copy(profileStatusMessage = appContext.getString(R.string.profile_error_name_short))
+            }
+            return
+        }
+        val state = _uiState.value
+        val existing = myProfile.value
+        _uiState.update { it.copy(isSavingProfile = true, profileStatusMessage = null) }
+
+        viewModelScope.launch {
+            val result = leaderboardRepo.upsertProfile(
+                userId = currentUserId,
+                displayName = cleanName,
+                motto = motto.trim(),
+                avatarId = avatarId,
+                level = state.levelProgress.level,
+                totalXp = state.totalXp.toLong(),
+                lifetimeFlushes = state.lifetimeFlushes.toLong(),
+                bestToiletIq = state.preferences.bestToiletIq,
+                listedOnBoard = listedOnBoard,
+                existingProfile = existing,
+            )
+            result.fold(
+                onSuccess = {
+                    playSoundIfEnabled(LooSound.ROYAL_FANFARE)
+                    _uiState.update {
+                        it.copy(
+                            isSavingProfile = false,
+                            showProfileSheet = false,
+                            profileStatusMessage = appContext.getString(R.string.profile_saved_success),
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isSavingProfile = false,
+                            profileStatusMessage = error.localizedMessage
+                                ?: appContext.getString(R.string.profile_save_error),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun syncScoreToLeaderboard(silent: Boolean = false) {
+        val existing = myProfile.value
+        if (existing == null) {
+            if (!silent) {
+                openProfileSheet()
+            }
+            return
+        }
+        val state = _uiState.value
+        if (!silent) {
+            _uiState.update { it.copy(isSyncingScore = true) }
+        }
+        viewModelScope.launch {
+            val result = leaderboardRepo.syncStatsOnly(
+                userId = currentUserId,
+                level = state.levelProgress.level,
+                totalXp = state.totalXp.toLong(),
+                lifetimeFlushes = state.lifetimeFlushes.toLong(),
+                bestToiletIq = state.preferences.bestToiletIq,
+            )
+            if (!silent) {
+                result.onSuccess {
+                    playSoundIfEnabled(LooSound.BUBBLE_BLOOP)
+                }
+                _uiState.update {
+                    it.copy(
+                        isSyncingScore = false,
+                        profileStatusMessage = if (result.isSuccess) {
+                            appContext.getString(R.string.leaderboard_synced_toast)
+                        } else {
+                            result.exceptionOrNull()?.localizedMessage
+                                ?: appContext.getString(R.string.profile_save_error)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearProfileStatusMessage() {
+        _uiState.update { it.copy(profileStatusMessage = null) }
     }
 
     fun toggleSound() {
@@ -287,7 +573,6 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
         val gain = state.flushesPerTap
         val nextTaps = state.totalTaps + 1
 
-        // Crisp sound feedback: light bubble bloop on rapid taps, joyful plunger every 10th tap
         val tapSound = when {
             state.isFeverActive && nextTaps % 5 == 0 -> LooSound.BUBBLE_BLOOP
             nextTaps % 12 == 0 -> LooSound.TURBO_PLUNGER
@@ -370,7 +655,6 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(selectedUpgradeFilter = filter) }
     }
 
-    // Flush for next absurd thought (also awards bonus clicks + XP!)
     fun pullFlushForThought() {
         if (_uiState.value.isFlushing) return
         playSoundIfEnabled(LooSound.MEGA_FLUSH)
@@ -403,11 +687,25 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
 
     // Reminders & Notification Controls
     fun openRemindersSheet() {
-        _uiState.update { it.copy(showRemindersSheet = true, reminderStatusMessage = null) }
+        _uiState.update {
+            it.copy(
+                showRemindersSheet = true,
+                isPullDownExpanded = false,
+                reminderStatusMessage = null,
+            )
+        }
     }
 
     fun closeRemindersSheet() {
         _uiState.update { it.copy(showRemindersSheet = false) }
+    }
+
+    fun turnOffAllNotifications() {
+        demoReminderJob?.cancel()
+        setRemindersEnabled(false)
+        _uiState.update {
+            it.copy(reminderStatusMessage = appContext.getString(R.string.settings_notifications_turned_off))
+        }
     }
 
     fun setRemindersEnabled(enabled: Boolean) {
@@ -474,7 +772,6 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         ThroneNotificationManager.scheduleQuickDemoReminder(appContext, delaySeconds = 10)
-        // Also ensure immediate delivery if app stays foregrounded
         demoReminderJob?.cancel()
         demoReminderJob = viewModelScope.launch {
             delay(10_000L)
@@ -533,7 +830,7 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(timerSeconds = 0, isTimerRunning = false) }
     }
 
-    // Quiz Actions (Awards Flushes + XP!)
+    // Quiz Actions
     fun startQuizPack(pack: QuizPack) {
         val packQuestions = FlushBrainContent.quizQuestions.filter { it.pack == pack }
         if (packQuestions.isEmpty()) return
@@ -629,6 +926,7 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
             awardXp(completionXp, showPopup = true)
             viewModelScope.launch {
                 prefsRepo.recordQuizCompletion(currentStage.pack.id, iq)
+                syncScoreToLeaderboard(silent = true)
             }
             persistClickerSnapshot()
         }
@@ -645,8 +943,7 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
 
         _uiState.update { state ->
             val updatedMix = if (state.isRecordingMix && sound.isBoardPad) {
-                val nextSlots = (state.customMixSlots + sound).take(4)
-                nextSlots
+                (state.customMixSlots + sound).take(4)
             } else {
                 state.customMixSlots
             }
@@ -889,6 +1186,10 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
                 },
             )
         }
+
+        if (leveledUp) {
+            syncScoreToLeaderboard(silent = true)
+        }
     }
 
     fun persistClickerSnapshot() {
@@ -900,6 +1201,8 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
                 totalTaps = state.totalTaps,
                 upgradeCounts = state.upgradeCounts,
                 totalXp = state.totalXp,
+                autoXpLevel = state.autoXpLevel,
+                xpBoosterTaps = state.xpBoosterTaps,
                 nowEpochMs = System.currentTimeMillis(),
             )
         }
@@ -923,5 +1226,10 @@ class FlushBrainViewModel(application: Application) : AndroidViewModel(applicati
         feverJob?.cancel()
         demoReminderJob?.cancel()
         soundSynth.release()
+    }
+
+    private companion object {
+        const val TAG = "FlushBrainVM"
+        const val STOP_TIMEOUT_MILLIS = 5000L
     }
 }

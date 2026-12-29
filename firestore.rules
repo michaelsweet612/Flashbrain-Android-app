@@ -1,0 +1,102 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny all paths unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && !id.matches('.*[/\\\\].*');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLeaderboardProfile(data) {
+      return data.keys().hasAll([
+          'userId',
+          'displayName',
+          'motto',
+          'avatarId',
+          'level',
+          'totalXp',
+          'lifetimeFlushes',
+          'bestToiletIq',
+          'listedOnBoard',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'displayName',
+          'motto',
+          'avatarId',
+          'level',
+          'totalXp',
+          'lifetimeFlushes',
+          'bestToiletIq',
+          'listedOnBoard',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 24 &&
+        data.motto is string && data.motto.size() <= 80 &&
+        data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 32 &&
+        data.level is int && data.level >= 1 && data.level <= 9999 &&
+        data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 1000000000 &&
+        data.lifetimeFlushes is int && data.lifetimeFlushes >= 0 && data.lifetimeFlushes <= 1000000000000000 &&
+        data.bestToiletIq is int && data.bestToiletIq >= 0 && data.bestToiletIq <= 300 &&
+        data.listedOnBoard is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Public-safe player profiles and live leaderboard entries (zero PII)
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+        (isOwner(userId) || existing().listedOnBoard == true);
+
+      // Query Trust: clients must filter with whereEqualTo("listedOnBoard", true)
+      allow list: if isSignedIn() && existing().listedOnBoard == true;
+
+      allow create: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+        isValidLeaderboardProfile(incoming()) &&
+        incoming().userId == userId;
+
+      allow update: if isSignedIn() && isValidId(userId) && isOwner(userId) &&
+        isValidLeaderboardProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName',
+          'motto',
+          'avatarId',
+          'level',
+          'totalXp',
+          'lifetimeFlushes',
+          'bestToiletIq',
+          'listedOnBoard',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+    }
+  }
+}

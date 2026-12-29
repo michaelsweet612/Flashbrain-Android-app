@@ -130,6 +130,7 @@ fun ThroneScreen(
     onToggleTimer: () -> Unit,
     onResetTimer: () -> Unit,
     onOpenReminders: () -> Unit,
+    onOpenXpBooster: () -> Unit,
     onDismissOfflineBanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -169,6 +170,67 @@ fun ThroneScreen(
                 remindersEnabled = uiState.preferences.remindersEnabled,
                 onOpenReminders = onOpenReminders,
             )
+        }
+
+        item(key = "xp_booster_launcher") {
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                ),
+                border = BorderStroke(1.2.dp, GoldenPlunger),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenXpBooster)
+                    .testTag("throne_open_xp_booster_card"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(GoldenPlunger),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.xp_booster_card_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.xp_booster_card_subtitle, uiState.autoXpLevel),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenXpBooster,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("throne_open_xp_booster_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.xp_booster_open_cta),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
         }
 
         item(key = "clicker_stage") {
@@ -338,12 +400,22 @@ private fun OfflineAutoClickBanner(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
-                Text(
-                    text = stringResource(
+                val offlineSummary = if (banner.xpEarned > 0) {
+                    stringResource(
+                        R.string.clicker_offline_body_with_xp,
+                        ClickerCatalog.formatCompact(banner.flushesEarned.toDouble()),
+                        banner.xpEarned,
+                        awayLabel,
+                    )
+                } else {
+                    stringResource(
                         R.string.clicker_offline_body,
                         ClickerCatalog.formatCompact(banner.flushesEarned.toDouble()),
                         awayLabel,
-                    ),
+                    )
+                }
+                Text(
+                    text = offlineSummary,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
                 )
